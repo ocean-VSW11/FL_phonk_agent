@@ -1,0 +1,1730 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phonk House MIDI Agent</title>
+  <style>
+    :root {
+      --bg: #f7f8fa;
+      --panel: #ffffff;
+      --panel-2: #f0f4f8;
+      --text: #1b1f24;
+      --muted: #64707d;
+      --line: #d8dee6;
+      --accent: #0f7a6f;
+      --accent-2: #bf4b35;
+      --accent-3: #7657b8;
+      --ok: #197a3e;
+      --warn: #9a5a00;
+      --shadow: 0 10px 26px rgba(24, 33, 45, 0.08);
+      --radius: 8px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    nav {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      height: 100vh;
+      padding: 28px 20px;
+      background: #111827;
+      color: #fff;
+      overflow: auto;
+    }
+
+    nav h1 {
+      margin: 0 0 8px;
+      font-size: 20px;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    nav p {
+      margin: 0 0 22px;
+      color: #cbd5e1;
+      font-size: 13px;
+    }
+
+    nav a {
+      display: block;
+      color: #e5e7eb;
+      text-decoration: none;
+      padding: 9px 10px;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    nav a:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    main {
+      padding: 28px;
+      max-width: 1320px;
+      width: 100%;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+      gap: 18px;
+      align-items: stretch;
+      margin-bottom: 18px;
+    }
+
+    .headline,
+    .card,
+    details,
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .headline {
+      padding: 24px;
+    }
+
+    .headline h2 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      letter-spacing: 0;
+      line-height: 1.18;
+    }
+
+    .headline p {
+      max-width: 760px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .summary {
+      padding: 20px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .metric {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 10px;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 10px;
+    }
+
+    .metric:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .metric b {
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 650;
+    }
+
+    .metric span {
+      font-weight: 700;
+    }
+
+    section {
+      margin: 18px 0;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 0 0 10px;
+    }
+
+    .section-title h2 {
+      font-size: 19px;
+      margin: 0;
+      letter-spacing: 0;
+    }
+
+    .section-title p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 14px;
+    }
+
+    .card {
+      padding: 16px;
+    }
+
+    .span-3 { grid-column: span 3; }
+    .span-4 { grid-column: span 4; }
+    .span-6 { grid-column: span 6; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+
+    label {
+      display: block;
+      font-weight: 700;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+
+    .field-note {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    select,
+    input[type="number"],
+    input[type="text"] {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 11px;
+      background: #fff;
+      color: var(--text);
+      min-height: 42px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    .slider-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .slider-row strong {
+      color: var(--text);
+    }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+      padding: 10px 13px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 750;
+      min-height: 42px;
+    }
+
+    button:hover {
+      border-color: #aab4c0;
+    }
+
+    .primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .danger {
+      background: var(--accent-2);
+      color: #fff;
+      border-color: var(--accent-2);
+    }
+
+    .ghost {
+      background: var(--panel-2);
+    }
+
+    .pill-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .pill.ok {
+      color: var(--ok);
+      background: #eaf7ef;
+      border-color: #b9dfc8;
+    }
+
+    .pill.warn {
+      color: var(--warn);
+      background: #fff4dd;
+      border-color: #ebcf92;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      overflow: hidden;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #fff;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 10px 11px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--panel-2);
+      font-size: 12px;
+      color: #3d4856;
+      text-transform: uppercase;
+      letter-spacing: 0;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .piano-roll {
+      display: grid;
+      gap: 10px;
+    }
+
+    .roll-track {
+      display: grid;
+      grid-template-columns: 86px 1fr;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .roll-label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 3px;
+    }
+
+    .step {
+      min-height: 24px;
+      border-radius: 4px;
+      background: #e8edf3;
+      border: 1px solid #d6dde6;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .step.hit {
+      background: #d5eee9;
+      border-color: #74b9ac;
+    }
+
+    .step.strong {
+      background: #ffd9cf;
+      border-color: #e88b76;
+    }
+
+    .step.lead {
+      background: #e8def8;
+      border-color: #b99ae2;
+    }
+
+    .step span {
+      display: block;
+      padding: 4px 3px;
+      font-size: 10px;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #20303d;
+      font-weight: 800;
+    }
+
+    details {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    summary {
+      padding: 14px 16px;
+      cursor: pointer;
+      font-weight: 800;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--line);
+    }
+
+    details > div {
+      padding: 16px;
+    }
+
+    code,
+    pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      background: #111827;
+      color: #f9fafb;
+      padding: 14px;
+      border-radius: 6px;
+      overflow: auto;
+      font-size: 13px;
+      line-height: 1.45;
+      margin: 0;
+    }
+
+    .copy-line {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .copy-line input {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .sample-toolbar {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) auto auto;
+      gap: 10px;
+      align-items: end;
+    }
+
+    .sample-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .sample-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      overflow: hidden;
+    }
+
+    .sample-card h3 {
+      margin: 0;
+      padding: 11px 12px;
+      font-size: 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .sample-card ol {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .sample-card li {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .sample-card li:last-child {
+      border-bottom: 0;
+    }
+
+    .sample-name {
+      font-weight: 800;
+      margin-bottom: 4px;
+      overflow-wrap: anywhere;
+    }
+
+    .sample-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .command-box {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: stretch;
+      margin-top: 12px;
+    }
+
+    .command-box textarea {
+      min-height: 86px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 11px;
+      background: #fff;
+      color: var(--text);
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 18px;
+      padding: 10px 14px;
+      background: #111827;
+      color: #fff;
+      border-radius: 6px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 150ms ease, transform 150ms ease;
+      font-size: 13px;
+      z-index: 10;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 920px) {
+      .shell {
+        display: block;
+      }
+
+      nav {
+        position: static;
+        height: auto;
+      }
+
+      main {
+        padding: 18px;
+      }
+
+      .hero {
+        grid-template-columns: 1fr;
+      }
+
+      .span-3,
+      .span-4,
+      .span-6,
+      .span-8,
+      .span-12 {
+        grid-column: span 12;
+      }
+
+      .roll-track {
+        grid-template-columns: 1fr;
+      }
+
+      .sample-toolbar,
+      .command-box {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <nav aria-label="页面导航">
+      <h1>Phonk MIDI Agent</h1>
+      <p>本地生成 phonk house MIDI 草稿，导入 FL Studio 后继续微调。</p>
+      <a href="#summary">核心摘要</a>
+      <a href="#generator">生成参数</a>
+      <a href="#preview">结构预览</a>
+      <a href="#export">导出 MIDI</a>
+      <a href="#samples">Sample Kit</a>
+      <a href="#model">模型说明</a>
+      <a href="#next">下一步</a>
+    </nav>
+
+    <main>
+      <div class="hero" id="summary">
+        <div class="headline">
+          <h2>先把 MIDI 起稿速度提起来，再让你在 FL 里做审美决策。</h2>
+          <p>
+            这个原型在浏览器本地运行，不上传文件、不依赖网络。它会生成鼓组、bass、cowbell、lead、chord stab 五类 MIDI，
+            重点解决“每次从零写 MIDI 很慢”的问题。第一版不是替代你，而是给你可修改的 8/16 小节草稿。
+          </p>
+          <div class="pill-row">
+            <span class="pill ok">本地运行</span>
+            <span class="pill ok">可导入 FL Studio</span>
+            <span class="pill warn">规则生成模型 V1</span>
+            <span class="pill">可固定 seed 复现</span>
+          </div>
+        </div>
+
+        <div class="summary card">
+          <div class="metric"><b>推荐动作</b><span>先生成 10 组 8 小节 MIDI，挑 1 组进 FL 微调</span></div>
+          <div class="metric"><b>适合内容</b><span>cowbell hook、四拍 kick、bass groove、lead answer</span></div>
+          <div class="metric"><b>不做什么</b><span>不直接替你混音、不选择采样音色、不生成音频</span></div>
+          <div class="metric"><b>Sample Kit</b><span>现在可以按 MIDI 参数推荐并复制采样包生成命令</span></div>
+        </div>
+      </div>
+
+      <section id="generator">
+        <div class="section-title">
+          <h2>生成参数</h2>
+          <p>改变 seed 可以得到不同乐句；固定 seed 可以复现同一版。</p>
+        </div>
+
+        <div class="grid">
+          <div class="card span-3">
+            <label for="preset">风格预设</label>
+            <select id="preset">
+              <option value="dark_drift">Dark Drift</option>
+              <option value="club_phonk">Club Phonk House</option>
+              <option value="aggressive">Aggressive Cowbell</option>
+              <option value="memphis">Memphis Lean</option>
+              <option value="clean">Clean Starter</option>
+            </select>
+            <div class="field-note">预设会调整密度、暗度、律动和音阶倾向。</div>
+          </div>
+
+          <div class="card span-3">
+            <label for="key">主音</label>
+            <select id="key">
+              <option>C</option><option>C#</option><option>D</option><option>D#</option>
+              <option selected>E</option><option>F</option><option>F#</option><option>G</option>
+              <option>G#</option><option>A</option><option>A#</option><option>B</option>
+            </select>
+            <div class="field-note">MIDI 会围绕这个 root 构建 bass 与 cowbell。</div>
+          </div>
+
+          <div class="card span-3">
+            <label for="scale">音阶</label>
+            <select id="scale">
+              <option value="minor" selected>Natural Minor</option>
+              <option value="harmonic_minor">Harmonic Minor</option>
+              <option value="phrygian">Phrygian</option>
+              <option value="dorian">Dorian</option>
+            </select>
+            <div class="field-note">Phrygian 更阴，harmonic minor 更尖。</div>
+          </div>
+
+          <div class="card span-3">
+            <label for="bars">长度</label>
+            <select id="bars">
+              <option value="8" selected>8 小节</option>
+              <option value="16">16 小节</option>
+              <option value="32">32 小节</option>
+            </select>
+            <div class="field-note">建议先用 8 小节快速挑方向。</div>
+          </div>
+
+          <div class="card span-3">
+            <label for="bpm">BPM</label>
+            <input id="bpm" type="number" min="110" max="180" value="128">
+            <div class="field-note">phonk house 常用 120-150，可按项目调整。</div>
+          </div>
+
+          <div class="card span-3">
+            <label for="seed">Seed</label>
+            <input id="seed" type="text" value="phonk-001">
+            <div class="field-note">同样参数 + seed 会生成同样结果。</div>
+          </div>
+
+          <div class="card span-3">
+            <label for="energy">能量 <span id="energyVal"></span></label>
+            <input id="energy" type="range" min="0" max="100" value="68">
+            <div class="slider-row"><span>克制</span><strong>鼓/填充/力度</strong><span>冲</span></div>
+          </div>
+
+          <div class="card span-3">
+            <label for="darkness">暗度 <span id="darknessVal"></span></label>
+            <input id="darkness" type="range" min="0" max="100" value="72">
+            <div class="slider-row"><span>明亮</span><strong>音程/音区</strong><span>阴暗</span></div>
+          </div>
+
+          <div class="card span-3">
+            <label for="cowbellDensity">Cowbell 密度 <span id="cowbellDensityVal"></span></label>
+            <input id="cowbellDensity" type="range" min="0" max="100" value="64">
+            <div class="slider-row"><span>留白</span><strong>hook 音符数</strong><span>密</span></div>
+          </div>
+
+          <div class="card span-3">
+            <label for="bassMovement">Bass 运动 <span id="bassMovementVal"></span></label>
+            <input id="bassMovement" type="range" min="0" max="100" value="48">
+            <div class="slider-row"><span>根音</span><strong>经过音/滑动感</strong><span>活跃</span></div>
+          </div>
+
+          <div class="card span-3">
+            <label for="leadDensity">Lead 密度 <span id="leadDensityVal"></span></label>
+            <input id="leadDensity" type="range" min="0" max="100" value="38">
+            <div class="slider-row"><span>少</span><strong>回应句</strong><span>多</span></div>
+          </div>
+
+          <div class="card span-3">
+            <label for="swing">Swing <span id="swingVal"></span></label>
+            <input id="swing" type="range" min="0" max="70" value="18">
+            <div class="slider-row"><span>直</span><strong>16 分推拉</strong><span>松</span></div>
+          </div>
+
+          <div class="card span-12">
+            <div class="buttons">
+              <button class="primary" id="generateBtn">生成 MIDI 草稿</button>
+              <button id="randomSeedBtn">换一个 seed</button>
+              <button class="ghost" id="playBtn">播放浏览器预览</button>
+              <button class="danger" id="stopBtn">停止</button>
+            </div>
+            <div class="pill-row" id="diagnostics"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="preview">
+        <div class="section-title">
+          <h2>结构预览</h2>
+          <p>用 16 分网格看每个声部的大致落点，方便快速判断是否值得导入 FL。</p>
+        </div>
+        <div class="card">
+          <div class="piano-roll" id="roll"></div>
+        </div>
+      </section>
+
+      <section id="export">
+        <div class="section-title">
+          <h2>导出 MIDI</h2>
+          <p>Combined 适合先听整体；分轨适合拖进 FL 后分别挂采样或插件。</p>
+        </div>
+        <div class="grid">
+          <div class="card span-8">
+            <div class="buttons">
+              <button class="primary" id="downloadAllBtn">下载 combined MIDI</button>
+              <button id="downloadStemsBtn">下载 5 个分轨 MIDI</button>
+              <button id="copySummaryBtn">复制生成摘要</button>
+            </div>
+            <div class="field-note">
+              FL Studio 导入建议：鼓组轨道用于触发采样，cowbell / lead / bass 轨道分别挂你自己的采样器或插件。
+            </div>
+          </div>
+
+          <div class="card span-4">
+            <label for="filePrefix">文件名前缀</label>
+            <input id="filePrefix" type="text" value="phonk_midi_sketch">
+            <div class="field-note">下载文件会包含 BPM、key、preset 和 seed。</div>
+          </div>
+
+          <div class="span-12">
+            <table>
+              <thead>
+                <tr>
+                  <th>轨道</th>
+                  <th>MIDI 通道</th>
+                  <th>用途</th>
+                  <th>导入 FL 后建议</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Drums</td><td>10</td><td>kick / snare / clap / hat guide</td><td>替换成自己的鼓采样，保留节奏骨架</td></tr>
+                <tr><td>Bass</td><td>2</td><td>低频根音与经过音</td><td>挂 808、Reese、distorted bass，检查 root 是否顶低频</td></tr>
+                <tr><td>Cowbell</td><td>1</td><td>主 hook</td><td>挂 cowbell sample，微调音高与重复段落</td></tr>
+                <tr><td>Lead</td><td>3</td><td>回应句和 fill</td><td>挂 pluck/lead，删掉抢 cowbell 的音</td></tr>
+                <tr><td>Chord Stab</td><td>4</td><td>短促和声点缀</td><td>用 piano/stab/synth，通常低音量铺气氛</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="samples">
+        <div class="section-title">
+          <h2>Sample Kit 推荐</h2>
+          <p>根据当前 MIDI 的 key、BPM、风格和能量，推荐 kick、snare、hat、cowbell、bass、lead、fx。</p>
+        </div>
+        <div class="grid">
+          <div class="card span-12">
+            <div class="sample-toolbar">
+              <div>
+                <label for="sampleIndexFile">采样索引</label>
+                <input id="sampleIndexFile" type="file" accept=".json,application/json">
+                <div class="field-note" id="sampleIndexStatus">正在尝试读取 output/sample_index.json。如果直接打开 HTML 被浏览器拦截，可以手动选择这个 JSON。</div>
+              </div>
+              <button id="refreshSamplesBtn">刷新推荐</button>
+              <button id="copyKitCommandBtn">复制 kit 生成命令</button>
+            </div>
+            <div class="pill-row" id="sampleTags"></div>
+          </div>
+
+          <div class="card span-12">
+            <div class="sample-grid" id="sampleRecommendations"></div>
+            <div class="command-box">
+              <textarea id="kitCommand" readonly></textarea>
+              <button id="copyKitCommandBtn2">复制命令</button>
+            </div>
+            <div class="field-note">
+              网页负责“看推荐和决策”；真正复制音频文件由本地 Python 命令完成，会把选出的采样整理到 output/kits/ 下面。
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="model">
+        <div class="section-title">
+          <h2>模型说明</h2>
+          <p>这一版的目标是“可控地生成草稿”，不是直接生成成品。</p>
+        </div>
+        <details open>
+          <summary>它现在怎么写 MIDI？</summary>
+          <div>
+            <table>
+              <thead>
+                <tr>
+                  <th>模块</th>
+                  <th>输入</th>
+                  <th>输出逻辑</th>
+                  <th>风险</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>节奏骨架</td>
+                  <td>BPM、能量、swing</td>
+                  <td>四拍 kick、2/4 clap、8/16 分 hat、段尾 fill</td>
+                  <td>不同采样包 transient 差异大，进 FL 后要重新听律动</td>
+                </tr>
+                <tr>
+                  <td>Bass</td>
+                  <td>主音、音阶、bass 运动</td>
+                  <td>以 root 为核心，加入五度、七度、半音经过音</td>
+                  <td>如果 bass sample 本身有 key，需要在 FL 里对齐</td>
+                </tr>
+                <tr>
+                  <td>Cowbell</td>
+                  <td>暗度、密度、音阶</td>
+                  <td>优先使用 root、b3、5、b7、octave，制造 phonk hook</td>
+                  <td>密度太高会挤占 lead，需要删音</td>
+                </tr>
+                <tr>
+                  <td>Lead</td>
+                  <td>lead 密度、段落位置</td>
+                  <td>每 2 或 4 小节生成回应句，尽量避开 cowbell 主拍</td>
+                  <td>可能过于“问答式”，后续可加入你自己的旋律习惯</td>
+                </tr>
+                <tr>
+                  <td>和声点缀</td>
+                  <td>暗度、预设</td>
+                  <td>短促 minor / VII / VI stab，帮助判断氛围</td>
+                  <td>phonk 有时不需要和声轨，可直接删除</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <details>
+          <summary>为什么第一版不用训练深度模型？</summary>
+          <div>
+            <p>
+              你现在最需要的是“马上能生成一批可用草稿”，而不是先收集几百首 MIDI、清洗数据、训练、调参。
+              规则生成器更像一个本地写作搭子：稳定、可复现、容易改。等你用它生成并筛选过一批 MIDI 后，
+              我们可以把“你保留了哪些、删掉了哪些、改了哪些”变成偏好数据，再做真正的学习版。
+            </p>
+          </div>
+        </details>
+      </section>
+
+      <section id="next">
+        <div class="section-title">
+          <h2>下一步</h2>
+          <p>把这个 MIDI Agent 和采样挑选 Agent 合并，才会真正减轻 FL 编曲前期负担。</p>
+        </div>
+        <div class="grid">
+          <div class="card span-4">
+            <h3>V1：现在</h3>
+            <p>本地生成 MIDI 草稿，支持分轨导出、固定 seed、浏览器试听。</p>
+          </div>
+          <div class="card span-4">
+            <h3>V2：采样联动</h3>
+            <p>根据 MIDI 的音域和节奏推荐 kick、cowbell、snare、bass sample kit。</p>
+          </div>
+          <div class="card span-4">
+            <h3>V3：偏好学习</h3>
+            <p>记录你导入、删除、保留、改动的 MIDI 片段，逐步贴近你的个人写法。</p>
+          </div>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <label for="promptBox">可复制给下一版 Agent 的任务描述</label>
+          <div class="copy-line">
+            <input id="promptBox" readonly value="基于我保留/删除的 MIDI 片段，学习我的 phonk house 写法偏好，并在生成 MIDI 时同时推荐匹配的 kick、cowbell、snare、bass 采样。">
+            <button id="copyPromptBtn">复制</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const PPQ = 480;
+    const STEPS_PER_BAR = 16;
+    const TICKS_PER_STEP = PPQ / 4;
+    const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const SCALES = {
+      minor: [0, 2, 3, 5, 7, 8, 10],
+      harmonic_minor: [0, 2, 3, 5, 7, 8, 11],
+      phrygian: [0, 1, 3, 5, 7, 8, 10],
+      dorian: [0, 2, 3, 5, 7, 9, 10]
+    };
+    const PRESETS = {
+      dark_drift: { bpm: 128, energy: 68, darkness: 78, cowbellDensity: 64, bassMovement: 48, leadDensity: 34, swing: 20, scale: "minor" },
+      club_phonk: { bpm: 132, energy: 76, darkness: 54, cowbellDensity: 58, bassMovement: 42, leadDensity: 46, swing: 14, scale: "dorian" },
+      aggressive: { bpm: 140, energy: 88, darkness: 70, cowbellDensity: 82, bassMovement: 62, leadDensity: 50, swing: 10, scale: "harmonic_minor" },
+      memphis: { bpm: 124, energy: 58, darkness: 84, cowbellDensity: 52, bassMovement: 36, leadDensity: 28, swing: 28, scale: "phrygian" },
+      clean: { bpm: 126, energy: 52, darkness: 46, cowbellDensity: 44, bassMovement: 30, leadDensity: 26, swing: 8, scale: "minor" }
+    };
+
+    const state = {
+      composition: null,
+      player: null,
+      sampleIndex: [],
+      sampleSource: ""
+    };
+
+    function hashString(input) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < input.length; i++) {
+        h ^= input.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function rng(seed) {
+      let t = hashString(seed);
+      return function next() {
+        t += 0x6D2B79F5;
+        let x = t;
+        x = Math.imul(x ^ (x >>> 15), x | 1);
+        x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function pick(random, arr) {
+      return arr[Math.floor(random() * arr.length)];
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function getParams() {
+      return {
+        preset: document.getElementById("preset").value,
+        key: document.getElementById("key").value,
+        scale: document.getElementById("scale").value,
+        bars: Number(document.getElementById("bars").value),
+        bpm: clamp(Number(document.getElementById("bpm").value) || 128, 80, 220),
+        seed: document.getElementById("seed").value.trim() || "phonk",
+        energy: Number(document.getElementById("energy").value),
+        darkness: Number(document.getElementById("darkness").value),
+        cowbellDensity: Number(document.getElementById("cowbellDensity").value),
+        bassMovement: Number(document.getElementById("bassMovement").value),
+        leadDensity: Number(document.getElementById("leadDensity").value),
+        swing: Number(document.getElementById("swing").value)
+      };
+    }
+
+    function noteName(midi) {
+      return NOTE_NAMES[midi % 12] + Math.floor(midi / 12 - 1);
+    }
+
+    function scaleNote(root, scale, degree, octave) {
+      const notes = SCALES[scale] || SCALES.minor;
+      const normalized = ((degree % notes.length) + notes.length) % notes.length;
+      const octaveOffset = Math.floor(degree / notes.length);
+      return root + notes[normalized] + 12 * (octave + octaveOffset);
+    }
+
+    function addNote(track, step, durationSteps, midi, velocity, channel, label) {
+      track.events.push({
+        type: "note",
+        step,
+        durationSteps,
+        midi,
+        velocity: clamp(Math.round(velocity), 1, 127),
+        channel,
+        label
+      });
+    }
+
+    function addProgram(track, program, channel) {
+      track.events.push({ type: "program", tick: 0, program, channel });
+    }
+
+    function makeTrack(name, channel, program) {
+      const track = { name, channel, program, events: [] };
+      addProgram(track, program, channel);
+      return track;
+    }
+
+    function generateComposition(params) {
+      const random = rng(JSON.stringify(params));
+      const root = NOTE_NAMES.indexOf(params.key);
+      const tracks = {
+        drums: makeTrack("Drums", 9, 0),
+        bass: makeTrack("Bass", 1, 38),
+        cowbell: makeTrack("Cowbell", 0, 115),
+        lead: makeTrack("Lead", 2, 81),
+        chords: makeTrack("Chord Stab", 3, 88)
+      };
+
+      const totalSteps = params.bars * STEPS_PER_BAR;
+      generateDrums(tracks.drums, params, random, totalSteps);
+      generateBass(tracks.bass, params, random, root);
+      generateCowbell(tracks.cowbell, params, random, root);
+      generateLead(tracks.lead, params, random, root);
+      generateChords(tracks.chords, params, random, root);
+
+      const composition = {
+        params,
+        tracks,
+        totalSteps,
+        summary: summarizeTracks(tracks, params)
+      };
+      return composition;
+    }
+
+    function generateDrums(track, params, random, totalSteps) {
+      const kick = 36;
+      const snare = 38;
+      const clap = 39;
+      const hat = 42;
+      const openHat = 46;
+      const energy = params.energy / 100;
+
+      for (let step = 0; step < totalSteps; step++) {
+        const pos = step % STEPS_PER_BAR;
+        const bar = Math.floor(step / STEPS_PER_BAR);
+        if (pos % 4 === 0) addNote(track, step, 1, kick, 96 + energy * 18, 9, "K");
+        if (pos === 4 || pos === 12) {
+          addNote(track, step, 1, snare, 84 + energy * 14, 9, "S");
+          if (energy > 0.55) addNote(track, step, 1, clap, 62 + energy * 24, 9, "C");
+        }
+        if (pos % 2 === 0 && random() < 0.72 + energy * 0.2) {
+          addNote(track, step, 0.7, hat, 46 + energy * 35 + (pos % 4 === 2 ? 10 : 0), 9, "H");
+        }
+        if (pos % 4 === 2 && random() < energy * 0.35) {
+          addNote(track, step, 0.8, openHat, 50 + energy * 30, 9, "OH");
+        }
+        const isFillBar = (bar + 1) % 4 === 0 || bar === params.bars - 1;
+        if (isFillBar && pos >= 13 && random() < energy * 0.45) {
+          addNote(track, step, 0.45, pick(random, [snare, clap, hat]), 50 + random() * 38, 9, "F");
+        }
+      }
+    }
+
+    function generateBass(track, params, random, root) {
+      const movement = params.bassMovement / 100;
+      const darkness = params.darkness / 100;
+      const rootNote = root + 36;
+      const degrees = darkness > 0.65 ? [0, 0, 4, 6, -1] : [0, 2, 4, 5, 6];
+      const basePatterns = [
+        [0, 3, 6, 8, 10, 12, 14],
+        [0, 4, 7, 10, 12, 14],
+        [0, 2, 6, 8, 11, 12, 15],
+        [0, 4, 6, 9, 12, 14]
+      ];
+      const pattern = pick(random, basePatterns);
+      for (let bar = 0; bar < params.bars; bar++) {
+        for (const pos of pattern) {
+          if (random() > 0.78 + movement * 0.18 && pos !== 0 && pos !== 12) continue;
+          const step = bar * STEPS_PER_BAR + pos;
+          const degree = random() < 0.68 ? 0 : pick(random, degrees);
+          let note = degree === 0 ? rootNote : scaleNote(root, params.scale, degree, 2);
+          if (movement > 0.58 && random() < 0.18) note += random() < 0.5 ? 1 : -1;
+          const dur = pos % 4 === 0 ? pick(random, [2, 3, 4]) : pick(random, [1, 1.5, 2]);
+          addNote(track, step, dur, note, 78 + random() * 28, 1, noteName(note));
+        }
+      }
+    }
+
+    function generateCowbell(track, params, random, root) {
+      const density = params.cowbellDensity / 100;
+      const darkness = params.darkness / 100;
+      const hooks = [
+        [0, 3, 6, 8, 11, 14],
+        [0, 2, 5, 7, 10, 12, 15],
+        [1, 3, 6, 9, 12, 14],
+        [0, 4, 6, 7, 10, 13]
+      ];
+      const degreesDark = [0, 2, 4, 6, 7, 9];
+      const degreesBright = [0, 1, 2, 4, 5, 7, 8];
+      const degrees = darkness > 0.55 ? degreesDark : degreesBright;
+      const motif = pick(random, hooks);
+      const callResponseShift = random() < 0.5 ? 2 : -1;
+
+      for (let bar = 0; bar < params.bars; bar++) {
+        const shift = bar % 4 === 2 ? callResponseShift : 0;
+        for (const pos of motif) {
+          const probability = 0.46 + density * 0.48 + (pos % 4 === 0 ? 0.12 : 0);
+          if (random() > probability) continue;
+          const degree = pick(random, degrees) + shift;
+          const octave = random() < 0.72 ? 5 : 6;
+          const note = scaleNote(root, params.scale, degree, octave);
+          const dur = random() < 0.18 + density * 0.18 ? 1.5 : 0.75;
+          const accent = pos === 0 || pos === 8 ? 18 : 0;
+          addNote(track, bar * STEPS_PER_BAR + pos, dur, note, 74 + accent + random() * 28, 0, noteName(note));
+        }
+      }
+    }
+
+    function generateLead(track, params, random, root) {
+      const density = params.leadDensity / 100;
+      const phrases = [
+        [10, 11, 13, 15],
+        [6, 7, 10, 11, 14],
+        [8, 10, 11, 15],
+        [13, 14, 15]
+      ];
+      const degrees = [0, 1, 2, 4, 5, 6, 8, 9];
+
+      for (let bar = 1; bar < params.bars; bar += 2) {
+        if (random() > 0.32 + density * 0.58) continue;
+        const phrase = pick(random, phrases);
+        for (const pos of phrase) {
+          if (random() > 0.62 + density * 0.28) continue;
+          const degree = pick(random, degrees);
+          const octave = random() < 0.62 ? 5 : 6;
+          const note = scaleNote(root, params.scale, degree, octave);
+          addNote(track, bar * STEPS_PER_BAR + pos, pick(random, [0.5, 0.75, 1, 1.5]), note, 58 + random() * 38, 2, noteName(note));
+        }
+      }
+    }
+
+    function generateChords(track, params, random, root) {
+      const darkness = params.darkness / 100;
+      const energy = params.energy / 100;
+      const progressions = darkness > 0.65
+        ? [[0, 6, 5, 6], [0, 0, 6, 4], [0, 5, 6, 0]]
+        : [[0, 5, 6, 4], [0, 2, 5, 6], [0, 6, 3, 4]];
+      const progression = pick(random, progressions);
+      for (let bar = 0; bar < params.bars; bar++) {
+        const degree = progression[bar % progression.length];
+        const positions = energy > 0.65 ? [2, 10] : [8];
+        for (const pos of positions) {
+          if (random() < 0.22 && pos !== 8) continue;
+          const rootChord = scaleNote(root, params.scale, degree, 4);
+          const third = scaleNote(root, params.scale, degree + 2, 4);
+          const fifth = scaleNote(root, params.scale, degree + 4, 4);
+          [rootChord, third, fifth].forEach((note, idx) => {
+            addNote(track, bar * STEPS_PER_BAR + pos, 1.5, note, 44 + idx * 5 + random() * 18, 3, idx === 0 ? noteName(note) : "");
+          });
+        }
+      }
+    }
+
+    function summarizeTracks(tracks, params) {
+      const rows = Object.values(tracks).map(track => ({
+        name: track.name,
+        notes: track.events.filter(event => event.type === "note").length
+      }));
+      const total = rows.reduce((sum, row) => sum + row.notes, 0);
+      return {
+        rows,
+        total,
+        description: `${params.preset} / ${params.key} ${params.scale} / ${params.bpm} BPM / ${params.bars} bars / seed ${params.seed}`
+      };
+    }
+
+    function stepDelayTicks(step, swing) {
+      return step % 2 === 1 ? Math.round((swing / 100) * TICKS_PER_STEP * 0.55) : 0;
+    }
+
+    function eventToTimedEvents(track, params) {
+      const timed = [];
+      for (const event of track.events) {
+        if (event.type === "program") {
+          timed.push({ tick: event.tick, order: 0, kind: "program", event });
+          continue;
+        }
+        const start = Math.round(event.step * TICKS_PER_STEP + stepDelayTicks(event.step, params.swing));
+        const end = start + Math.max(30, Math.round(event.durationSteps * TICKS_PER_STEP));
+        timed.push({ tick: start, order: 1, kind: "on", event });
+        timed.push({ tick: end, order: 2, kind: "off", event });
+      }
+      timed.sort((a, b) => a.tick - b.tick || a.order - b.order);
+      return timed;
+    }
+
+    function textBytes(text) {
+      return Array.from(new TextEncoder().encode(text));
+    }
+
+    function vlq(value) {
+      let buffer = value & 0x7f;
+      const bytes = [];
+      while ((value >>= 7)) {
+        buffer <<= 8;
+        buffer |= ((value & 0x7f) | 0x80);
+      }
+      while (true) {
+        bytes.push(buffer & 0xff);
+        if (buffer & 0x80) buffer >>= 8;
+        else break;
+      }
+      return bytes;
+    }
+
+    function numberBytes(value, length) {
+      const out = [];
+      for (let i = length - 1; i >= 0; i--) out.push((value >> (8 * i)) & 0xff);
+      return out;
+    }
+
+    function makeTrackChunk(events, name, params) {
+      const bytes = [];
+      let lastTick = 0;
+      function pushDelta(tick) {
+        bytes.push(...vlq(tick - lastTick));
+        lastTick = tick;
+      }
+      pushDelta(0);
+      const nameBytes = textBytes(name);
+      bytes.push(0xff, 0x03, ...vlq(nameBytes.length), ...nameBytes);
+
+      for (const timed of events) {
+        pushDelta(timed.tick);
+        const event = timed.event;
+        if (timed.kind === "program") {
+          bytes.push(0xc0 | event.channel, event.program & 0x7f);
+        } else if (timed.kind === "on") {
+          bytes.push(0x90 | event.channel, event.midi & 0x7f, event.velocity & 0x7f);
+        } else {
+          bytes.push(0x80 | event.channel, event.midi & 0x7f, 0);
+        }
+      }
+      const nominalEndTick = params.bars * STEPS_PER_BAR * TICKS_PER_STEP;
+      pushDelta(Math.max(nominalEndTick, lastTick));
+      bytes.push(0xff, 0x2f, 0x00);
+      return [0x4d, 0x54, 0x72, 0x6b, ...numberBytes(bytes.length, 4), ...bytes];
+    }
+
+    function makeTempoTrack(params) {
+      const bytes = [];
+      const tempo = Math.round(60000000 / params.bpm);
+      const title = textBytes(`Phonk MIDI Agent - ${params.key} ${params.scale}`);
+      bytes.push(0x00, 0xff, 0x03, ...vlq(title.length), ...title);
+      bytes.push(0x00, 0xff, 0x51, 0x03, ...numberBytes(tempo, 3));
+      bytes.push(0x00, 0xff, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08);
+      bytes.push(0x00, 0xff, 0x2f, 0x00);
+      return [0x4d, 0x54, 0x72, 0x6b, ...numberBytes(bytes.length, 4), ...bytes];
+    }
+
+    function compositionToMidi(composition, selectedNames) {
+      const params = composition.params;
+      const tracks = Object.values(composition.tracks).filter(track => !selectedNames || selectedNames.includes(track.name));
+      const chunks = [makeTempoTrack(params)];
+      for (const track of tracks) {
+        chunks.push(makeTrackChunk(eventToTimedEvents(track, params), track.name, params));
+      }
+      const header = [
+        0x4d, 0x54, 0x68, 0x64,
+        0x00, 0x00, 0x00, 0x06,
+        0x00, 0x01,
+        ...numberBytes(chunks.length, 2),
+        ...numberBytes(PPQ, 2)
+      ];
+      return new Uint8Array([...header, ...chunks.flat()]);
+    }
+
+    function fileSafe(value) {
+      return value.toLowerCase().replace(/[^a-z0-9#_-]+/g, "_").replace(/^_+|_+$/g, "");
+    }
+
+    function makeFilename(composition, suffix) {
+      const p = composition.params;
+      const prefix = document.getElementById("filePrefix").value.trim() || "phonk_midi_sketch";
+      return `${fileSafe(prefix)}_${fileSafe(p.preset)}_${fileSafe(p.key)}_${p.bpm}bpm_${fileSafe(p.seed)}${suffix}.mid`;
+    }
+
+    function downloadBytes(bytes, filename) {
+      const blob = new Blob([bytes], { type: "audio/midi" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function renderDiagnostics(composition) {
+      const box = document.getElementById("diagnostics");
+      const p = composition.params;
+      box.innerHTML = "";
+      const items = [
+        ["生成完成", "ok"],
+        [`${composition.summary.total} notes`, ""],
+        [`${p.key} ${p.scale}`, ""],
+        [`${p.bpm} BPM`, ""],
+        [`seed: ${p.seed}`, "warn"]
+      ];
+      for (const [text, cls] of items) {
+        const el = document.createElement("span");
+        el.className = `pill ${cls}`;
+        el.textContent = text;
+        box.appendChild(el);
+      }
+    }
+
+    function renderRoll(composition) {
+      const roll = document.getElementById("roll");
+      roll.innerHTML = "";
+      const firstBars = Math.min(2, composition.params.bars);
+      const maxSteps = firstBars * STEPS_PER_BAR;
+      const tracks = [
+        composition.tracks.drums,
+        composition.tracks.bass,
+        composition.tracks.cowbell,
+        composition.tracks.lead,
+        composition.tracks.chords
+      ];
+      for (const track of tracks) {
+        const row = document.createElement("div");
+        row.className = "roll-track";
+        const label = document.createElement("div");
+        label.className = "roll-label";
+        label.textContent = track.name;
+        const steps = document.createElement("div");
+        steps.className = "steps";
+
+        for (let step = 0; step < maxSteps; step++) {
+          const el = document.createElement("div");
+          el.className = "step";
+          if (step % 16 === 0) el.style.borderLeftColor = "#6b7280";
+          const notes = track.events.filter(event => event.type === "note" && Math.floor(event.step) === step);
+          if (notes.length) {
+            el.classList.add(track.name === "Cowbell" || track.name === "Lead" ? "lead" : "hit");
+            if (step % 4 === 0) el.classList.add("strong");
+            const span = document.createElement("span");
+            span.textContent = notes.slice(0, 2).map(note => note.label || noteName(note.midi)).join("/");
+            el.appendChild(span);
+          }
+          steps.appendChild(el);
+        }
+        row.append(label, steps);
+        roll.appendChild(row);
+      }
+    }
+
+    function generateAndRender() {
+      const composition = generateComposition(getParams());
+      state.composition = composition;
+      renderRoll(composition);
+      renderDiagnostics(composition);
+      renderSampleRecommendations();
+      showToast("已生成一组 MIDI 草稿");
+      return composition;
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove("show"), 1800);
+    }
+
+    function ensureComposition() {
+      return state.composition || generateAndRender();
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text).then(() => showToast("已复制"));
+    }
+
+    function summaryText(composition) {
+      const p = composition.params;
+      const rows = composition.summary.rows.map(row => `${row.name}: ${row.notes} notes`).join("; ");
+      return `Phonk MIDI sketch: ${p.preset}, ${p.key} ${p.scale}, ${p.bpm} BPM, ${p.bars} bars, seed ${p.seed}. Tracks: ${rows}.`;
+    }
+
+    function kitTags(params) {
+      const tags = new Set();
+      if (params.preset === "dark_drift") ["dark", "dirty", "drift"].forEach(tag => tags.add(tag));
+      if (params.preset === "aggressive") ["dirty", "hard", "heavy"].forEach(tag => tags.add(tag));
+      if (params.preset === "memphis") ["dark", "memphis", "dirty"].forEach(tag => tags.add(tag));
+      if (params.preset === "club_phonk") ["clean", "top", "full"].forEach(tag => tags.add(tag));
+      if (params.preset === "clean") tags.add("clean");
+      if (params.darkness >= 68) tags.add("dark");
+      if (params.energy >= 74) {
+        tags.add("hard");
+        tags.add("heavy");
+      }
+      if (params.cowbellDensity >= 65) tags.add("cowbell");
+      return Array.from(tags);
+    }
+
+    function desiredKitSections() {
+      return [
+        { id: "kick", title: "Kick", roles: ["kick"], count: 3 },
+        { id: "snare_clap", title: "Snare / Clap", roles: ["snare", "clap"], count: 4 },
+        { id: "hat", title: "Hat", roles: ["closed_hat", "open_hat"], count: 4 },
+        { id: "cowbell", title: "Cowbell", roles: ["cowbell"], count: 5 },
+        { id: "bass", title: "Bass", roles: ["bass", "bass_loop"], count: 4 },
+        { id: "lead_synth", title: "Lead / Synth", roles: ["lead", "synth", "brass", "piano", "synth_loop"], count: 5 },
+        { id: "fx", title: "FX", roles: ["fx_transition", "fx_down", "fx_impact", "fx_riser", "fx_atmosphere"], count: 5 },
+        { id: "vocal_optional", title: "Vocal Optional", roles: ["vocal_chop", "vocal_adlib", "vocal_loop", "vocal_rap_loop"], count: 4 }
+      ];
+    }
+
+    function sampleScore(record, params, tags) {
+      let score = (record.confidence || 0) * 10;
+      if (record.key) score += record.key === params.key ? 5 : -1;
+      if (record.bpm) score += Math.max(0, 4 - Math.abs(record.bpm - params.bpm) / 4);
+      const recordTags = new Set(record.tags || []);
+      for (const tag of tags) {
+        if (recordTags.has(tag)) score += 2;
+      }
+      if (tags.includes("dirty") && recordTags.has("clean")) score -= 1.5;
+      if (tags.includes("clean") && recordTags.has("dirty")) score -= 1.5;
+      if (params.energy >= 74 && (record.filename || "").toLowerCase().includes("heavy")) score += 2;
+      return score;
+    }
+
+    function recommendSamples(params) {
+      const tags = kitTags(params);
+      const recommendations = {};
+      for (const section of desiredKitSections()) {
+        const pool = state.sampleIndex.filter(record => section.roles.includes(record.role));
+        recommendations[section.id] = pool
+          .map(record => ({ record, score: sampleScore(record, params, tags) }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, section.count);
+      }
+      return { tags, recommendations };
+    }
+
+    function relativeSamplePath(path) {
+      const normalized = String(path || "").replace(/\\/g, "/");
+      const sampleIndex = normalized.indexOf("/sample/");
+      if (sampleIndex >= 0) return normalized.slice(sampleIndex + 1);
+      const outputIndex = normalized.indexOf("/output/");
+      if (outputIndex >= 0) return normalized.slice(outputIndex + 1);
+      return normalized;
+    }
+
+    function renderSampleRecommendations() {
+      const container = document.getElementById("sampleRecommendations");
+      const tagBox = document.getElementById("sampleTags");
+      const commandBox = document.getElementById("kitCommand");
+      if (!container || !tagBox || !commandBox) return;
+      const params = getParams();
+      tagBox.innerHTML = "";
+      container.innerHTML = "";
+
+      if (!state.sampleIndex.length) {
+        container.innerHTML = "<div class=\"field-note\">还没有加载采样索引。请先运行 sample_indexer.py，或在上方选择 output/sample_index.json。</div>";
+        commandBox.value = makeKitCommand(params, kitTags(params));
+        for (const tag of kitTags(params)) addTagPill(tagBox, tag);
+        return;
+      }
+
+      const { tags, recommendations } = recommendSamples(params);
+      addTagPill(tagBox, `${state.sampleIndex.length} samples`, "ok");
+      addTagPill(tagBox, state.sampleSource || "sample_index.json", "warn");
+      for (const tag of tags) addTagPill(tagBox, tag);
+
+      for (const section of desiredKitSections()) {
+        const card = document.createElement("article");
+        card.className = "sample-card";
+        const title = document.createElement("h3");
+        title.textContent = section.title;
+        const list = document.createElement("ol");
+        const items = recommendations[section.id] || [];
+        if (!items.length) {
+          const empty = document.createElement("li");
+          empty.innerHTML = "<div class=\"sample-name\">暂无匹配</div><div class=\"sample-meta\">需要扩展分类词典或扫描更多采样包</div>";
+          list.appendChild(empty);
+        }
+        for (const item of items) {
+          const record = item.record;
+          const li = document.createElement("li");
+          const name = document.createElement("div");
+          name.className = "sample-name";
+          name.textContent = record.filename;
+          const meta = document.createElement("div");
+          meta.className = "sample-meta";
+          const pieces = [
+            record.role_label || record.role,
+            record.key ? `key ${record.key}` : "",
+            record.bpm ? `${record.bpm} BPM` : "",
+            `conf ${Number(record.confidence || 0).toFixed(2)}`,
+            `score ${item.score.toFixed(1)}`
+          ].filter(Boolean);
+          meta.textContent = pieces.join(" / ");
+          const path = document.createElement("div");
+          path.className = "field-note";
+          path.textContent = relativeSamplePath(record.path || "");
+          li.append(name, meta, path);
+          list.appendChild(li);
+        }
+        card.append(title, list);
+        container.appendChild(card);
+      }
+      commandBox.value = makeKitCommand(params, tags);
+    }
+
+    function addTagPill(container, text, cls = "") {
+      const pill = document.createElement("span");
+      pill.className = `pill ${cls}`;
+      pill.textContent = text;
+      container.appendChild(pill);
+    }
+
+    function makeKitCommand(params, tags) {
+      const kitName = `kit_${fileSafe(params.preset)}_${fileSafe(params.key)}_${params.bpm}bpm_${fileSafe(params.seed)}`;
+      const tagText = tags.join(",");
+      const isWindows = /Win/i.test(navigator.platform || navigator.userAgent || "");
+      const lines = isWindows ? [
+        "py -3 .\\tools\\sample_indexer.py",
+        "  --root .\\sample",
+        "  --json .\\output\\sample_index.json",
+        "  --html .\\output\\sample_scan_report.html",
+        `  --kit .\\output\\kits\\${kitName}`,
+        `  --key ${params.key}`,
+        `  --bpm ${params.bpm}`,
+        `  --tags ${tagText}`,
+        `  --seed ${params.seed}`
+      ] : [
+        "python3 ./tools/sample_indexer.py",
+        "  --root ./sample",
+        "  --json ./output/sample_index.json",
+        "  --html ./output/sample_scan_report.html",
+        `  --kit ./output/kits/${kitName}`,
+        `  --key ${params.key}`,
+        `  --bpm ${params.bpm}`,
+        `  --tags ${tagText}`,
+        `  --seed ${params.seed}`
+      ];
+      return lines.join(isWindows ? " `\n" : " \\\n");
+    }
+
+    async function loadSampleIndexFromUrl() {
+      const status = document.getElementById("sampleIndexStatus");
+      try {
+        const response = await fetch("output/sample_index.json", { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = await response.json();
+        setSampleIndex(payload.records || [], "output/sample_index.json");
+        status.textContent = "已自动加载 output/sample_index.json。";
+      } catch (error) {
+        status.textContent = "自动读取被浏览器拦截或文件不存在。可以手动选择 output/sample_index.json。";
+        renderSampleRecommendations();
+      }
+    }
+
+    function setSampleIndex(records, source) {
+      state.sampleIndex = Array.isArray(records) ? records : [];
+      state.sampleSource = source;
+      renderSampleRecommendations();
+    }
+
+    function loadSampleIndexFromFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const payload = JSON.parse(reader.result);
+          setSampleIndex(payload.records || [], file.name);
+          document.getElementById("sampleIndexStatus").textContent = `已加载 ${file.name}。`;
+        } catch (error) {
+          document.getElementById("sampleIndexStatus").textContent = "JSON 解析失败，请确认选择的是 sample_index.json。";
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function randomSeed() {
+      const parts = ["drift", "night", "club", "cowbell", "lean", "dust", "chrome", "808"];
+      const seed = `${pick(Math.random, parts)}-${Math.floor(1000 + Math.random() * 9000)}`;
+      document.getElementById("seed").value = seed;
+      generateAndRender();
+    }
+
+    function applyPreset(name) {
+      const preset = PRESETS[name];
+      if (!preset) return;
+      for (const [key, value] of Object.entries(preset)) {
+        const el = document.getElementById(key);
+        if (el) el.value = value;
+      }
+      syncRangeLabels();
+    }
+
+    function syncRangeLabels() {
+      for (const id of ["energy", "darkness", "cowbellDensity", "bassMovement", "leadDensity", "swing"]) {
+        document.getElementById(`${id}Val`).textContent = document.getElementById(id).value;
+      }
+    }
+
+    function playPreview() {
+      const composition = ensureComposition();
+      stopPreview();
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioContext();
+      const startAt = ctx.currentTime + 0.08;
+      const secondsPerStep = 60 / composition.params.bpm / 4;
+      const master = ctx.createGain();
+      master.gain.value = 0.18;
+      master.connect(ctx.destination);
+      state.player = { ctx, timers: [] };
+
+      function synthNote(event, time, trackName) {
+        if (trackName === "Drums") {
+          drumSound(event, time, ctx, master);
+          return;
+        }
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const freq = 440 * Math.pow(2, (event.midi - 69) / 12);
+        osc.frequency.value = freq;
+        osc.type = trackName === "Bass" ? "sawtooth" : trackName === "Cowbell" ? "square" : "triangle";
+        gain.gain.setValueAtTime(0, time);
+        gain.gain.linearRampToValueAtTime((event.velocity / 127) * (trackName === "Bass" ? 0.22 : 0.12), time + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + Math.max(0.08, event.durationSteps * secondsPerStep * 0.82));
+        osc.connect(gain);
+        gain.connect(master);
+        osc.start(time);
+        osc.stop(time + Math.max(0.1, event.durationSteps * secondsPerStep));
+      }
+
+      for (const track of Object.values(composition.tracks)) {
+        for (const event of track.events) {
+          if (event.type !== "note") continue;
+          const time = startAt + event.step * secondsPerStep + (stepDelayTicks(event.step, composition.params.swing) / PPQ) * (60 / composition.params.bpm);
+          synthNote(event, time, track.name);
+        }
+      }
+      const stopTimer = setTimeout(stopPreview, (composition.totalSteps * secondsPerStep + 0.5) * 1000);
+      state.player.timers.push(stopTimer);
+    }
+
+    function drumSound(event, time, ctx, output) {
+      const gain = ctx.createGain();
+      gain.connect(output);
+      gain.gain.setValueAtTime(0.16, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+      const osc = ctx.createOscillator();
+      if (event.midi === 36) {
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(96, time);
+        osc.frequency.exponentialRampToValueAtTime(42, time + 0.11);
+      } else if (event.midi === 42 || event.midi === 46) {
+        osc.type = "square";
+        osc.frequency.value = event.midi === 46 ? 5200 : 7600;
+        gain.gain.setValueAtTime(0.04, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+      } else {
+        osc.type = "triangle";
+        osc.frequency.value = 190;
+        gain.gain.setValueAtTime(0.08, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
+      }
+      osc.connect(gain);
+      osc.start(time);
+      osc.stop(time + 0.14);
+    }
+
+    function stopPreview() {
+      if (!state.player) return;
+      for (const timer of state.player.timers) clearTimeout(timer);
+      state.player.ctx.close();
+      state.player = null;
+    }
+
+    document.getElementById("preset").addEventListener("change", event => {
+      applyPreset(event.target.value);
+      generateAndRender();
+    });
+    document.getElementById("generateBtn").addEventListener("click", generateAndRender);
+    document.getElementById("randomSeedBtn").addEventListener("click", randomSeed);
+    document.getElementById("playBtn").addEventListener("click", playPreview);
+    document.getElementById("stopBtn").addEventListener("click", stopPreview);
+    document.getElementById("downloadAllBtn").addEventListener("click", () => {
+      const composition = ensureComposition();
+      downloadBytes(compositionToMidi(composition), makeFilename(composition, "_combined"));
+    });
+    document.getElementById("downloadStemsBtn").addEventListener("click", () => {
+      const composition = ensureComposition();
+      for (const track of Object.values(composition.tracks)) {
+        downloadBytes(compositionToMidi(composition, [track.name]), makeFilename(composition, `_${fileSafe(track.name)}`));
+      }
+    });
+    document.getElementById("copySummaryBtn").addEventListener("click", () => copyText(summaryText(ensureComposition())));
+    document.getElementById("copyPromptBtn").addEventListener("click", () => copyText(document.getElementById("promptBox").value));
+    document.getElementById("sampleIndexFile").addEventListener("change", event => loadSampleIndexFromFile(event.target.files[0]));
+    document.getElementById("refreshSamplesBtn").addEventListener("click", renderSampleRecommendations);
+    document.getElementById("copyKitCommandBtn").addEventListener("click", () => copyText(document.getElementById("kitCommand").value));
+    document.getElementById("copyKitCommandBtn2").addEventListener("click", () => copyText(document.getElementById("kitCommand").value));
+
+    for (const id of ["energy", "darkness", "cowbellDensity", "bassMovement", "leadDensity", "swing"]) {
+      document.getElementById(id).addEventListener("input", syncRangeLabels);
+    }
+    for (const id of ["key", "scale", "bars", "bpm", "seed", "energy", "darkness", "cowbellDensity", "bassMovement", "leadDensity", "swing"]) {
+      document.getElementById(id).addEventListener("change", generateAndRender);
+    }
+
+    syncRangeLabels();
+    generateAndRender();
+    loadSampleIndexFromUrl();
+  </script>
+</body>
+</html>

@@ -1,0 +1,723 @@
+#!/usr/bin/env python3
+"""Local sample-pack scanner for the Phonk MIDI Agent.
+
+The scanner is intentionally dependency-free. It classifies audio files from
+folder/file names first, then extracts light WAV/AIFF metadata when possible.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import random
+import re
+import shutil
+import wave
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable
+
+try:
+    import aifc  # type: ignore
+except ModuleNotFoundError:  # Python 3.13 removed aifc.
+    aifc = None
+
+
+AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".aif", ".aiff", ".ogg"}
+
+KEY_ALIASES = {
+    "db": "C#",
+    "eb": "D#",
+    "gb": "F#",
+    "ab": "G#",
+    "bb": "A#",
+}
+
+TAGS = {
+    "clean",
+    "dirty",
+    "dark",
+    "heavy",
+    "hard",
+    "soft",
+    "short",
+    "long",
+    "top",
+    "full",
+    "open",
+    "close",
+    "closed",
+    "female",
+    "male",
+    "rap",
+    "brazilian",
+    "memphis",
+    "drift",
+    "vinyl",
+    "noise",
+    "impact",
+    "transition",
+    "riser",
+    "down",
+    "atmosphere",
+    "arp",
+    "melodic",
+    "piano",
+    "brass",
+    "808",
+}
+
+
+ROLE_LABELS = {
+    "kick": "Kick",
+    "snare": "Snare",
+    "clap": "Clap",
+    "closed_hat": "Closed Hat",
+    "open_hat": "Open Hat",
+    "crash": "Crash",
+    "cowbell": "Cowbell",
+    "bass": "Bass One Shot",
+    "lead": "Lead One Shot",
+    "synth": "Synth One Shot",
+    "brass": "Brass One Shot",
+    "piano": "Piano One Shot",
+    "fx_transition": "FX Transition",
+    "fx_atmosphere": "FX Atmosphere",
+    "fx_noise": "FX Noise",
+    "fx_down": "FX Down",
+    "fx_impact": "FX Impact",
+    "fx_riser": "FX Riser",
+    "drum_loop_full": "Drum Full Loop",
+    "drum_loop_top": "Drum Top Loop",
+    "drum_fill_short": "Drum Short Fill",
+    "drum_fill_long": "Drum Long Fill",
+    "bass_loop": "Bass Loop",
+    "brass_loop": "Brass Loop",
+    "cowbell_loop": "Cowbell Loop",
+    "synth_loop": "Synth Loop",
+    "vocal_loop": "Vocal Loop",
+    "vocal_rap_loop": "Rap Vocal Loop",
+    "vocal_chop": "Vocal Chop",
+    "vocal_adlib": "Vocal Adlib",
+    "vocal_one_shot": "Vocal One Shot",
+    "unknown": "Unknown",
+}
+
+
+ROLE_GROUPS = {
+    "kick": "drums",
+    "snare": "drums",
+    "clap": "drums",
+    "closed_hat": "drums",
+    "open_hat": "drums",
+    "crash": "drums",
+    "cowbell": "cowbell",
+    "bass": "bass",
+    "lead": "melodic",
+    "synth": "melodic",
+    "brass": "melodic",
+    "piano": "melodic",
+    "fx_transition": "fx",
+    "fx_atmosphere": "fx",
+    "fx_noise": "fx",
+    "fx_down": "fx",
+    "fx_impact": "fx",
+    "fx_riser": "fx",
+    "drum_loop_full": "drum_loop",
+    "drum_loop_top": "drum_loop",
+    "drum_fill_short": "drum_fill",
+    "drum_fill_long": "drum_fill",
+    "bass_loop": "bass",
+    "brass_loop": "melodic",
+    "cowbell_loop": "cowbell",
+    "synth_loop": "melodic",
+    "vocal_loop": "vocal",
+    "vocal_rap_loop": "vocal",
+    "vocal_chop": "vocal",
+    "vocal_adlib": "vocal",
+    "vocal_one_shot": "vocal",
+    "unknown": "unknown",
+}
+
+
+# Positive aliases only. Scoring also uses folder context so names like
+# A_kick/heavy_kick, "Hi hat/Close hat", and "Synth Loops/Cowbells" work.
+ROLE_RULES = {
+    "kick": {"kick": 8, "bd": 6, "bassdrum": 7, "bass_drum": 7},
+    "snare": {"snare": 8, "snr": 5},
+    "clap": {"clap": 8, "claps": 8},
+    "closed_hat": {"closedhat": 9, "closehat": 9, "closed_hat": 9, "close_hat": 9, "chh": 7, "closed": 4, "close": 4},
+    "open_hat": {"openhat": 9, "open_hat": 9, "ohh": 7, "open": 4},
+    "crash": {"crash": 8, "cymbal": 5},
+    "cowbell": {"cowbell": 10, "cowbells": 10, "cow": 3},
+    "bass": {"bass": 8, "808": 6, "sub": 5, "reese": 5},
+    "lead": {"lead": 9, "pluck": 5, "hook": 4},
+    "synth": {"synth": 7, "arp": 5, "melodic": 3},
+    "brass": {"brass": 8, "horn": 5},
+    "piano": {"piano": 8, "keys": 4},
+    "fx_transition": {"transition": 8, "trans": 5},
+    "fx_atmosphere": {"atmosphere": 8, "atmo": 6, "ambient": 5, "texture": 4},
+    "fx_noise": {"noise": 8, "vinyl": 5},
+    "fx_down": {"down": 8, "downer": 8},
+    "fx_impact": {"impact": 8, "hit": 3},
+    "fx_riser": {"riser": 8, "rise": 6, "uplifter": 6},
+    "drum_loop_full": {"drums": 4, "drum": 4, "full": 6},
+    "drum_loop_top": {"drums": 4, "drum": 4, "top": 6, "tops": 6},
+    "drum_fill_short": {"drums": 3, "drum": 3, "fill": 6, "fills": 6, "short": 5},
+    "drum_fill_long": {"drums": 3, "drum": 3, "fill": 6, "fills": 6, "long": 5},
+    "bass_loop": {"bass": 7},
+    "brass_loop": {"brass": 7},
+    "cowbell_loop": {"cowbell": 9, "cowbells": 9},
+    "synth_loop": {"synth": 7, "arp": 5, "melodic": 4},
+    "vocal_loop": {"vocal": 7, "vox": 6, "female": 3, "male": 3},
+    "vocal_rap_loop": {"vocal": 5, "rap": 7},
+    "vocal_chop": {"vocal": 5, "chop": 8, "chops": 8},
+    "vocal_adlib": {"vocal": 5, "adlib": 8, "adlibs": 8},
+    "vocal_one_shot": {"vocal": 6, "vox": 5},
+}
+
+
+@dataclass
+class AudioMeta:
+    sample_rate: int | None = None
+    channels: int | None = None
+    frames: int | None = None
+    duration_seconds: float | None = None
+
+
+@dataclass
+class SampleRecord:
+    path: str
+    pack: str
+    filename: str
+    extension: str
+    mode: str
+    role: str
+    role_label: str
+    group: str
+    confidence: float
+    runner_up: str
+    runner_up_score: float
+    bpm: int | None
+    key: str | None
+    scale: str | None
+    tags: list[str]
+    tokens: list[str]
+    reasons: list[str]
+    audio: AudioMeta
+
+
+def normalize_piece(text: str) -> str:
+    text = text.lower()
+    text = text.replace("#", " sharp ")
+    text = text.replace("♯", " sharp ")
+    text = text.replace("♭", " flat ")
+    text = re.sub(r"([a-g])\s*sharp", r"\1#", text)
+    text = re.sub(r"([a-g])\s*flat", r"\1b", text)
+    return text
+
+
+def tokenize(text: str) -> list[str]:
+    normalized = normalize_piece(text)
+    rough = re.split(r"[^a-z0-9#]+", normalized)
+    tokens = [part for part in rough if part]
+    joined = set(tokens)
+    for idx in range(len(tokens) - 1):
+        joined.add(tokens[idx] + tokens[idx + 1])
+        joined.add(tokens[idx] + "_" + tokens[idx + 1])
+    return sorted(joined)
+
+
+def weighted_tokens(path: Path, root: Path) -> list[tuple[str, float, str]]:
+    rel = path.relative_to(root)
+    items: list[tuple[str, float, str]] = []
+    for depth, part in enumerate(rel.parts[:-1]):
+        weight = 1.0 + min(depth, 4) * 0.2
+        for token in tokenize(part):
+            items.append((token, weight, part))
+    for token in tokenize(path.stem):
+        items.append((token, 1.45, path.name))
+    return items
+
+
+def detect_mode(tokens: set[str], path_text: str) -> str:
+    compact = path_text.lower().replace(" ", "_")
+    if "one_shot" in compact or "one-shots" in compact or "one_shots" in compact or "oneshot" in compact:
+        return "one_shot"
+    if "loop" in tokens or "loops" in tokens:
+        return "loop"
+    return "unknown"
+
+
+def score_roles(token_items: list[tuple[str, float, str]], mode: str) -> tuple[str, float, str, float, list[str]]:
+    scores: dict[str, float] = defaultdict(float)
+    reasons: dict[str, list[str]] = defaultdict(list)
+    tokens = {token for token, _, _ in token_items}
+    file_hits: set[str] = set()
+
+    for role, aliases in ROLE_RULES.items():
+        for token, weight, source in token_items:
+            if token in aliases:
+                amount = aliases[token] * weight
+                scores[role] += amount
+                if Path(source).suffix.lower() in AUDIO_EXTENSIONS:
+                    file_hits.add(role)
+                if len(reasons[role]) < 4:
+                    reasons[role].append(f"{token} @ {source}")
+
+    # A specific file name should beat a generic parent folder. This is what
+    # handles Synth/Lead_*.wav, Down/impact_*.wav, A_kick/*.wav, etc.
+    for role in file_hits:
+        scores[role] += 10
+        if len(reasons[role]) < 4:
+            reasons[role].append("filename specificity")
+
+    # Context nudges: mode changes what "bass", "synth", "vocal" should mean.
+    if mode == "loop":
+        for base, loop_role in [("bass", "bass_loop"), ("synth", "synth_loop"), ("brass", "brass_loop"), ("cowbell", "cowbell_loop")]:
+            if base in tokens or base + "s" in tokens:
+                scores[loop_role] += 12
+                reasons[loop_role].append("loop context")
+        if {"drum", "drums"} & tokens:
+            if "full" in tokens:
+                scores["drum_loop_full"] += 12
+                reasons["drum_loop_full"].append("drum full loop context")
+            if "top" in tokens or "tops" in tokens:
+                scores["drum_loop_top"] += 12
+                reasons["drum_loop_top"].append("drum top loop context")
+            if "fill" in tokens or "fills" in tokens:
+                if "short" in tokens:
+                    scores["drum_fill_short"] += 12
+                    reasons["drum_fill_short"].append("short fill context")
+                if "long" in tokens:
+                    scores["drum_fill_long"] += 12
+                    reasons["drum_fill_long"].append("long fill context")
+        if "vocal" in tokens or "vox" in tokens:
+            if "rap" in tokens:
+                scores["vocal_rap_loop"] += 12
+                reasons["vocal_rap_loop"].append("rap vocal loop context")
+            else:
+                scores["vocal_loop"] += 8
+                reasons["vocal_loop"].append("vocal loop context")
+
+    if mode == "one_shot":
+        for loop_role in ["bass_loop", "synth_loop", "brass_loop", "cowbell_loop", "vocal_loop", "vocal_rap_loop"]:
+            scores[loop_role] *= 0.25
+        if "adlib" in tokens or "adlibs" in tokens:
+            scores["vocal_adlib"] += 12
+            reasons["vocal_adlib"].append("adlib one-shot context")
+        if "chop" in tokens or "chops" in tokens:
+            scores["vocal_chop"] += 12
+            reasons["vocal_chop"].append("vocal chop context")
+
+    if "fx" in tokens:
+        for role in ["fx_transition", "fx_atmosphere", "fx_noise", "fx_down", "fx_impact", "fx_riser"]:
+            scores[role] += 3
+
+    if "hat" in tokens or "hihat" in tokens or "hi_hat" in tokens:
+        if "open" in tokens:
+            scores["open_hat"] += 12
+            reasons["open_hat"].append("open hat context")
+        elif "close" in tokens or "closed" in tokens:
+            scores["closed_hat"] += 12
+            reasons["closed_hat"].append("closed hat context")
+
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    if not ranked or ranked[0][1] <= 0:
+        return "unknown", 0.0, "unknown", 0.0, []
+
+    role, score = ranked[0]
+    runner, runner_score = ranked[1] if len(ranked) > 1 else ("unknown", 0.0)
+    margin = max(0.0, score - runner_score)
+    confidence = 0.42 + min(0.34, margin / (score + runner_score + 1)) + min(0.18, score / 80)
+    if role in file_hits:
+        confidence += 0.14
+    confidence = max(0.0, min(0.99, confidence))
+    return role, confidence, runner, runner_score, reasons[role]
+
+
+def extract_bpm(text: str) -> int | None:
+    candidates = [int(value) for value in re.findall(r"(?<!\d)([1-2]?\d{2})(?!\d)", text)]
+    plausible = [value for value in candidates if 60 <= value <= 220]
+    return plausible[0] if plausible else None
+
+
+def extract_key_scale(text: str) -> tuple[str | None, str | None]:
+    key_pattern = r"(?<![a-z])([a-g](?:#|b)?)(?:\s*|-|_)*(min|minor|maj|major)?(?![a-z])"
+    normalized = normalize_piece(text)
+    matches = list(re.finditer(key_pattern, normalized, flags=re.IGNORECASE))
+    if not matches:
+        return None, None
+
+    # Prefer the last musical key in the filename/path. Prefixes often contain
+    # pack initials that accidentally look like note names.
+    raw_key, raw_scale = matches[-1].group(1), matches[-1].group(2)
+    key = raw_key.upper().replace("B", "b") if len(raw_key) > 1 and raw_key.endswith("b") else raw_key.upper()
+    key = KEY_ALIASES.get(key.lower(), key)
+    scale = None
+    if raw_scale:
+        scale = "minor" if raw_scale.lower().startswith("min") else "major"
+    return key, scale
+
+
+def detect_tags(tokens: set[str]) -> list[str]:
+    tags = set()
+    for token in tokens:
+        if token in TAGS:
+            tags.add("closed" if token == "close" else token)
+    if "openhat" in tokens or "open_hat" in tokens:
+        tags.add("open")
+    if "closedhat" in tokens or "closehat" in tokens or "close_hat" in tokens:
+        tags.add("closed")
+    return sorted(tags)
+
+
+def read_audio_meta(path: Path) -> AudioMeta:
+    try:
+        if path.suffix.lower() == ".wav":
+            with wave.open(str(path), "rb") as handle:
+                frames = handle.getnframes()
+                rate = handle.getframerate()
+                channels = handle.getnchannels()
+                return AudioMeta(rate, channels, frames, round(frames / rate, 3) if rate else None)
+        if aifc and path.suffix.lower() in {".aif", ".aiff"}:
+            with aifc.open(str(path), "rb") as handle:
+                frames = handle.getnframes()
+                rate = handle.getframerate()
+                channels = handle.getnchannels()
+                return AudioMeta(rate, channels, frames, round(frames / rate, 3) if rate else None)
+    except Exception:
+        return AudioMeta()
+    return AudioMeta()
+
+
+def discover_pack(path: Path, root: Path) -> str:
+    rel = path.relative_to(root)
+    return rel.parts[0] if len(rel.parts) > 1 else root.name
+
+
+def scan_samples(root: Path) -> list[SampleRecord]:
+    root = root.resolve()
+    records = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in AUDIO_EXTENSIONS:
+            continue
+        token_items = weighted_tokens(path, root)
+        tokens = {token for token, _, _ in token_items}
+        path_text = " ".join(path.relative_to(root).parts)
+        mode = detect_mode(tokens, path_text)
+        role, confidence, runner, runner_score, reasons = score_roles(token_items, mode)
+        bpm = extract_bpm(path_text)
+        key, scale = extract_key_scale(path_text)
+        record = SampleRecord(
+            path=str(path),
+            pack=discover_pack(path, root),
+            filename=path.name,
+            extension=path.suffix.lower(),
+            mode=mode,
+            role=role,
+            role_label=ROLE_LABELS.get(role, role),
+            group=ROLE_GROUPS.get(role, "unknown"),
+            confidence=round(confidence, 3),
+            runner_up=runner,
+            runner_up_score=round(runner_score, 2),
+            bpm=bpm,
+            key=key,
+            scale=scale,
+            tags=detect_tags(tokens),
+            tokens=sorted(tokens),
+            reasons=reasons,
+            audio=read_audio_meta(path),
+        )
+        records.append(record)
+    return records
+
+
+def write_json(records: list[SampleRecord], output_path: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "version": 1,
+        "total": len(records),
+        "records": [asdict(record) for record in records],
+    }
+    output_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def html_escape(value: object) -> str:
+    if value is None:
+        return ""
+    return html.escape(str(value), quote=True)
+
+
+def role_stats(records: Iterable[SampleRecord]) -> Counter:
+    return Counter(record.role_label for record in records)
+
+
+def render_report(records: list[SampleRecord], output_path: Path, root: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    stats = role_stats(records)
+    mode_stats = Counter(record.mode for record in records)
+    low_conf = [record for record in records if record.confidence < 0.55 or record.role == "unknown"]
+    rows = []
+    for record in records:
+        rel_path = Path(record.path).relative_to(root.resolve())
+        tags = ", ".join(record.tags)
+        reasons = "; ".join(record.reasons)
+        confidence_class = "ok" if record.confidence >= 0.72 else "warn" if record.confidence >= 0.55 else "bad"
+        rows.append(
+            f"""
+            <tr data-role="{html_escape(record.role_label)}" data-mode="{html_escape(record.mode)}" data-confidence="{record.confidence}">
+              <td><span class="badge {confidence_class}">{record.confidence:.2f}</span></td>
+              <td>{html_escape(record.role_label)}</td>
+              <td>{html_escape(record.mode)}</td>
+              <td>{html_escape(record.key or "")}</td>
+              <td>{html_escape(record.bpm or "")}</td>
+              <td>{html_escape(tags)}</td>
+              <td class="path">{html_escape(rel_path)}</td>
+              <td>{html_escape(reasons)}</td>
+            </tr>
+            """
+        )
+
+    stat_cards = "\n".join(
+        f'<div class="stat"><b>{html_escape(role)}</b><span>{count}</span></div>'
+        for role, count in stats.most_common()
+    )
+    low_rows = "\n".join(
+        f"<tr><td>{record.confidence:.2f}</td><td>{html_escape(record.role_label)}</td><td class='path'>{html_escape(Path(record.path).relative_to(root.resolve()))}</td><td>{html_escape(record.runner_up)}</td></tr>"
+        for record in low_conf[:80]
+    )
+
+    content = f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sample Scan Report</title>
+  <style>
+    :root {{
+      --bg: #f7f8fa;
+      --panel: #fff;
+      --text: #1c222b;
+      --muted: #657282;
+      --line: #d8dee6;
+      --soft: #eef3f7;
+      --green: #197a3e;
+      --yellow: #9a5a00;
+      --red: #aa2e25;
+      --accent: #0f766e;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{ margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }}
+    header {{ padding: 28px; background: #111827; color: #fff; }}
+    header h1 {{ margin: 0 0 8px; font-size: 26px; letter-spacing: 0; }}
+    header p {{ margin: 0; color: #cbd5e1; max-width: 900px; }}
+    main {{ padding: 22px; max-width: 1380px; margin: 0 auto; }}
+    section {{ margin: 16px 0; }}
+    h2 {{ font-size: 18px; margin: 0 0 10px; }}
+    .grid {{ display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }}
+    .card {{ background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; box-shadow: 0 8px 22px rgba(30, 41, 59, 0.06); }}
+    .span-4 {{ grid-column: span 4; }}
+    .span-8 {{ grid-column: span 8; }}
+    .span-12 {{ grid-column: span 12; }}
+    .big {{ font-size: 28px; font-weight: 800; margin-top: 2px; }}
+    .muted {{ color: var(--muted); }}
+    .stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }}
+    .stat {{ border: 1px solid var(--line); background: var(--soft); border-radius: 6px; padding: 10px; display: flex; justify-content: space-between; gap: 10px; }}
+    .stat span {{ font-weight: 800; }}
+    .toolbar {{ display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }}
+    input, select {{ min-height: 40px; border: 1px solid var(--line); border-radius: 6px; padding: 9px 10px; background: #fff; }}
+    input {{ flex: 1; min-width: 260px; }}
+    table {{ width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }}
+    th, td {{ padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }}
+    th {{ background: var(--soft); color: #3d4856; font-size: 12px; text-transform: uppercase; }}
+    tr[hidden] {{ display: none; }}
+    .path {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; word-break: break-all; }}
+    .badge {{ display: inline-block; min-width: 44px; text-align: center; border-radius: 999px; padding: 3px 7px; font-weight: 800; }}
+    .ok {{ color: var(--green); background: #eaf7ef; }}
+    .warn {{ color: var(--yellow); background: #fff4dd; }}
+    .bad {{ color: var(--red); background: #fdecea; }}
+    details {{ background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }}
+    summary {{ cursor: pointer; padding: 13px 15px; background: var(--soft); font-weight: 800; }}
+    details > div {{ padding: 15px; }}
+    @media (max-width: 860px) {{ .span-4, .span-8, .span-12 {{ grid-column: span 12; }} main {{ padding: 14px; }} }}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sample Scan Report</h1>
+    <p>扫描目录：{html_escape(root)}。这份报告用于校准采样分类器，重点看分类是否符合你的实际文件夹命名习惯。</p>
+  </header>
+  <main>
+    <section class="grid">
+      <div class="card span-4"><div class="muted">音频文件</div><div class="big">{len(records)}</div></div>
+      <div class="card span-4"><div class="muted">One Shots</div><div class="big">{mode_stats.get("one_shot", 0)}</div></div>
+      <div class="card span-4"><div class="muted">Loops</div><div class="big">{mode_stats.get("loop", 0)}</div></div>
+    </section>
+
+    <section class="grid">
+      <div class="card span-8">
+        <h2>分类分布</h2>
+        <div class="stats">{stat_cards}</div>
+      </div>
+      <div class="card span-4">
+        <h2>关键判断</h2>
+        <p>当前包的目录命名很规整，第一版分类器主要靠路径语义就能识别。下一批包如果出现 <b>A_kick</b>、<b>heavy_kick</b>、<b>808s</b>、<b>vox</b>、<b>perc</b> 等命名，也会通过同义词表进入同一套角色。</p>
+        <p class="muted">低置信度数量：{len(low_conf)}。这些是后续微调词典最有价值的样本。</p>
+      </div>
+    </section>
+
+    <section>
+      <details {"open" if low_conf else ""}>
+        <summary>低置信度 / 待确认样本</summary>
+        <div>
+          <table>
+            <thead><tr><th>置信度</th><th>当前分类</th><th>路径</th><th>第二候选</th></tr></thead>
+            <tbody>{low_rows or "<tr><td colspan='4'>没有明显低置信度样本。</td></tr>"}</tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>完整索引</h2>
+      <div class="toolbar">
+        <input id="search" placeholder="搜索路径、分类、tag、key、BPM">
+        <select id="modeFilter">
+          <option value="">全部模式</option>
+          <option value="one_shot">One Shot</option>
+          <option value="loop">Loop</option>
+          <option value="unknown">Unknown</option>
+        </select>
+        <select id="confidenceFilter">
+          <option value="0">全部置信度</option>
+          <option value="0.72">高置信度 >= 0.72</option>
+          <option value="0.55">可用 >= 0.55</option>
+        </select>
+      </div>
+      <table id="sampleTable">
+        <thead><tr><th>置信度</th><th>分类</th><th>模式</th><th>Key</th><th>BPM</th><th>Tags</th><th>路径</th><th>命中原因</th></tr></thead>
+        <tbody>{''.join(rows)}</tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const search = document.getElementById('search');
+    const modeFilter = document.getElementById('modeFilter');
+    const confidenceFilter = document.getElementById('confidenceFilter');
+    const rows = Array.from(document.querySelectorAll('#sampleTable tbody tr'));
+    function applyFilters() {{
+      const q = search.value.trim().toLowerCase();
+      const mode = modeFilter.value;
+      const minConf = Number(confidenceFilter.value);
+      for (const row of rows) {{
+        const text = row.innerText.toLowerCase();
+        const okSearch = !q || text.includes(q);
+        const okMode = !mode || row.dataset.mode === mode;
+        const okConf = Number(row.dataset.confidence) >= minConf;
+        row.hidden = !(okSearch && okMode && okConf);
+      }}
+    }}
+    search.addEventListener('input', applyFilters);
+    modeFilter.addEventListener('change', applyFilters);
+    confidenceFilter.addEventListener('change', applyFilters);
+  </script>
+</body>
+</html>
+"""
+    output_path.write_text(content, encoding="utf-8")
+
+
+def score_for_kit(record: SampleRecord, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str]) -> float:
+    score = record.confidence * 10
+    if desired_key and record.key:
+        score += 5 if record.key == desired_key else -1
+    if desired_bpm and record.bpm:
+        score += max(0, 4 - abs(record.bpm - desired_bpm) / 4)
+    score += len(desired_tags.intersection(record.tags)) * 2
+    if "dirty" in desired_tags and "clean" in record.tags:
+        score -= 1.5
+    return score
+
+
+def choose(records: list[SampleRecord], roles: list[str], count: int, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str]) -> list[SampleRecord]:
+    pool = [record for record in records if record.role in roles]
+    ranked = sorted(pool, key=lambda record: score_for_kit(record, desired_key, desired_bpm, desired_tags), reverse=True)
+    return ranked[:count]
+
+
+def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | None, desired_bpm: int | None, tags: set[str], seed: str) -> list[dict[str, str]]:
+    random.seed(seed)
+    kit_plan = [
+        ("kick", ["kick"], 3),
+        ("snare_clap", ["snare", "clap"], 4),
+        ("hat", ["closed_hat", "open_hat"], 4),
+        ("cowbell", ["cowbell"], 5),
+        ("bass", ["bass"], 3),
+        ("lead_synth", ["lead", "synth", "brass", "piano"], 4),
+        ("fx", ["fx_transition", "fx_down", "fx_impact", "fx_riser", "fx_atmosphere"], 5),
+        ("loops_optional", ["bass_loop", "synth_loop", "cowbell_loop", "drum_loop_top", "vocal_loop", "vocal_rap_loop", "vocal_chop"], 6),
+    ]
+    output_dir.mkdir(parents=True, exist_ok=True)
+    manifest = []
+    for folder, roles, count in kit_plan:
+        selected = choose(records, roles, count, desired_key, desired_bpm, tags)
+        target_folder = output_dir / folder
+        target_folder.mkdir(exist_ok=True)
+        for index, record in enumerate(selected, start=1):
+            source = Path(record.path)
+            target = target_folder / f"{index:02d}_{source.name}"
+            shutil.copy2(source, target)
+            manifest.append({
+                "section": folder,
+                "role": record.role_label,
+                "source": str(source),
+                "target": str(target),
+                "confidence": f"{record.confidence:.2f}",
+                "key": record.key or "",
+                "bpm": str(record.bpm or ""),
+            })
+    (output_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return manifest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Scan and classify local sample packs.")
+    parser.add_argument("--root", type=Path, default=Path("sample"), help="Sample root directory")
+    parser.add_argument("--json", type=Path, default=Path("output/sample_index.json"), help="Output JSON index")
+    parser.add_argument("--html", type=Path, default=Path("output/sample_scan_report.html"), help="Output HTML report")
+    parser.add_argument("--kit", type=Path, help="Optional folder to copy a recommended kit into")
+    parser.add_argument("--key", help="Preferred key for kit selection, e.g. E or F#")
+    parser.add_argument("--bpm", type=int, help="Preferred BPM for kit selection")
+    parser.add_argument("--tags", default="", help="Comma-separated tags for kit selection, e.g. dirty,dark,drift")
+    parser.add_argument("--seed", default="kit-001", help="Kit selection seed")
+    args = parser.parse_args()
+
+    root = args.root.resolve()
+    if not root.exists():
+        raise SystemExit(f"Sample root not found: {root}")
+
+    records = scan_samples(root)
+    write_json(records, args.json)
+    render_report(records, args.html, root)
+
+    print(f"Scanned {len(records)} audio files")
+    print(f"JSON index: {args.json}")
+    print(f"HTML report: {args.html}")
+    for label, count in role_stats(records).most_common(12):
+        print(f"{label}: {count}")
+
+    if args.kit:
+        tags = {tag.strip().lower() for tag in args.tags.split(",") if tag.strip()}
+        manifest = make_kit(records, args.kit, args.key, args.bpm, tags, args.seed)
+        print(f"Kit files copied: {len(manifest)}")
+        print(f"Kit folder: {args.kit}")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

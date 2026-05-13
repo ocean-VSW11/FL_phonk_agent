@@ -1,0 +1,37 @@
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local sample libraries
+sample/*
+!sample/.gitkeep
+
+# Generated scanner outputs
+output/*
+!output/.gitkeep
+!output/kits/
+output/kits/*
+!output/kits/.gitkeep
+
+# Local logs and scratch files
+*.log
+tmp/
+temp/
+
+# MIDI exports copied into the repo by accident
+*.mid
+*.midi
