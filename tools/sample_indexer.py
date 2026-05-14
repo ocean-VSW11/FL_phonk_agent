@@ -13,16 +13,12 @@ import json
 import random
 import re
 import shutil
-import wave
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-try:
-    import aifc  # type: ignore
-except ModuleNotFoundError:  # Python 3.13 removed aifc.
-    aifc = None
+from audio_analyzer import AudioMeta, audio_fingerprint, audio_meta_from_dict, read_audio_meta, set_analysis_seconds
 
 
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".aif", ".aiff", ".ogg"}
@@ -177,14 +173,6 @@ ROLE_RULES = {
     "vocal_adlib": {"vocal": 5, "adlib": 8, "adlibs": 8},
     "vocal_one_shot": {"vocal": 6, "vox": 5},
 }
-
-
-@dataclass
-class AudioMeta:
-    sample_rate: int | None = None
-    channels: int | None = None
-    frames: int | None = None
-    duration_seconds: float | None = None
 
 
 @dataclass
@@ -374,23 +362,24 @@ def detect_tags(tokens: set[str]) -> list[str]:
     return sorted(tags)
 
 
-def read_audio_meta(path: Path) -> AudioMeta:
-    try:
-        if path.suffix.lower() == ".wav":
-            with wave.open(str(path), "rb") as handle:
-                frames = handle.getnframes()
-                rate = handle.getframerate()
-                channels = handle.getnchannels()
-                return AudioMeta(rate, channels, frames, round(frames / rate, 3) if rate else None)
-        if aifc and path.suffix.lower() in {".aif", ".aiff"}:
-            with aifc.open(str(path), "rb") as handle:
-                frames = handle.getnframes()
-                rate = handle.getframerate()
-                channels = handle.getnchannels()
-                return AudioMeta(rate, channels, frames, round(frames / rate, 3) if rate else None)
-    except Exception:
-        return AudioMeta()
-    return AudioMeta()
+def enrich_tags_with_audio(tags: list[str], audio: AudioMeta, role: str) -> list[str]:
+    enriched = set(tags)
+    if audio.tone_brightness:
+        enriched.add(audio.tone_brightness)
+    if audio.low_weight:
+        enriched.add(audio.low_weight)
+    if audio.punch:
+        enriched.add(audio.punch)
+    if audio.tail:
+        enriched.add(audio.tail)
+
+    if audio.low_weight in {"sub-heavy", "weighty"} and role in {"kick", "bass", "bass_loop"}:
+        enriched.add("heavy")
+    if audio.punch in {"punchy", "very punchy"} and role in {"kick", "snare", "clap"}:
+        enriched.add("hard")
+    if audio.tone_brightness in {"bright", "sharp"} and role in {"cowbell", "closed_hat", "open_hat", "lead"}:
+        enriched.add("cutting")
+    return sorted(enriched)
 
 
 def discover_pack(path: Path, root: Path) -> str:
@@ -398,7 +387,7 @@ def discover_pack(path: Path, root: Path) -> str:
     return rel.parts[0] if len(rel.parts) > 1 else root.name
 
 
-def scan_samples(root: Path) -> list[SampleRecord]:
+def scan_samples(root: Path, audio_cache: dict | None = None, updated_cache: dict | None = None, analyze_audio: bool = True) -> list[SampleRecord]:
     root = root.resolve()
     records = []
     for path in sorted(root.rglob("*")):
@@ -411,6 +400,25 @@ def scan_samples(root: Path) -> list[SampleRecord]:
         role, confidence, runner, runner_score, reasons = score_roles(token_items, mode)
         bpm = extract_bpm(path_text)
         key, scale = extract_key_scale(path_text)
+        fingerprint = audio_fingerprint(path)
+        cache_key = str(path)
+        cached = (audio_cache or {}).get(cache_key)
+        if cached and cached.get("fingerprint") == fingerprint:
+            audio = audio_meta_from_dict(cached.get("audio"))
+            if updated_cache is not None:
+                updated_cache[cache_key] = cached
+        elif analyze_audio:
+            audio = read_audio_meta(path)
+            if updated_cache is not None:
+                updated_cache[cache_key] = {
+                    "fingerprint": fingerprint,
+                    "audio": asdict(audio),
+                }
+        else:
+            audio = AudioMeta()
+            if updated_cache is not None and cached:
+                updated_cache[cache_key] = cached
+        tags = enrich_tags_with_audio(detect_tags(tokens), audio, role)
         record = SampleRecord(
             path=str(path),
             pack=discover_pack(path, root),
@@ -426,10 +434,10 @@ def scan_samples(root: Path) -> list[SampleRecord]:
             bpm=bpm,
             key=key,
             scale=scale,
-            tags=detect_tags(tokens),
+            tags=tags,
             tokens=sorted(tokens),
             reasons=reasons,
-            audio=read_audio_meta(path),
+            audio=audio,
         )
         records.append(record)
     return records
@@ -466,6 +474,11 @@ def render_report(records: list[SampleRecord], output_path: Path, root: Path) ->
         tags = ", ".join(record.tags)
         reasons = "; ".join(record.reasons)
         confidence_class = "ok" if record.confidence >= 0.72 else "warn" if record.confidence >= 0.55 else "bad"
+        audio = record.audio
+        duration = f"{audio.duration_seconds:.2f}s" if audio.duration_seconds is not None else ""
+        centroid = f"{audio.spectral_centroid_hz:.0f}" if audio.spectral_centroid_hz is not None else ""
+        low_ratio = f"{audio.low_energy_ratio:.2f}" if audio.low_energy_ratio is not None else ""
+        high_ratio = f"{audio.high_energy_ratio:.2f}" if audio.high_energy_ratio is not None else ""
         rows.append(
             f"""
             <tr data-role="{html_escape(record.role_label)}" data-mode="{html_escape(record.mode)}" data-confidence="{record.confidence}">
@@ -474,6 +487,12 @@ def render_report(records: list[SampleRecord], output_path: Path, root: Path) ->
               <td>{html_escape(record.mode)}</td>
               <td>{html_escape(record.key or "")}</td>
               <td>{html_escape(record.bpm or "")}</td>
+              <td>{html_escape(duration)}</td>
+              <td>{html_escape(audio.tone_brightness or "")}</td>
+              <td>{html_escape(audio.punch or "")}</td>
+              <td>{html_escape(audio.tail or "")}</td>
+              <td>{html_escape(centroid)}</td>
+              <td>{html_escape(low_ratio)} / {html_escape(high_ratio)}</td>
               <td>{html_escape(tags)}</td>
               <td class="path">{html_escape(rel_path)}</td>
               <td>{html_escape(reasons)}</td>
@@ -565,7 +584,7 @@ def render_report(records: list[SampleRecord], output_path: Path, root: Path) ->
       </div>
       <div class="card span-4">
         <h2>关键判断</h2>
-        <p>当前包的目录命名很规整，第一版分类器主要靠路径语义就能识别。下一批包如果出现 <b>A_kick</b>、<b>heavy_kick</b>、<b>808s</b>、<b>vox</b>、<b>perc</b> 等命名，也会通过同义词表进入同一套角色。</p>
+        <p>当前报告已经合并两层判断：先用路径/文件名识别类型，再用 WAV 波形估计亮度、低频重量、punch 和尾巴。下一批包如果出现 <b>A_kick</b>、<b>heavy_kick</b>、<b>808s</b>、<b>vox</b>、<b>perc</b> 等命名，也会通过同义词表进入同一套角色。</p>
         <p class="muted">低置信度数量：{len(low_conf)}。这些是后续微调词典最有价值的样本。</p>
       </div>
     </section>
@@ -599,7 +618,7 @@ def render_report(records: list[SampleRecord], output_path: Path, root: Path) ->
         </select>
       </div>
       <table id="sampleTable">
-        <thead><tr><th>置信度</th><th>分类</th><th>模式</th><th>Key</th><th>BPM</th><th>Tags</th><th>路径</th><th>命中原因</th></tr></thead>
+        <thead><tr><th>置信度</th><th>分类</th><th>模式</th><th>Key</th><th>BPM</th><th>时长</th><th>亮度</th><th>Punch</th><th>尾巴</th><th>Centroid</th><th>低/高频</th><th>Tags</th><th>路径</th><th>命中原因</th></tr></thead>
         <tbody>{''.join(rows)}</tbody>
       </table>
     </section>
@@ -640,6 +659,55 @@ def score_for_kit(record: SampleRecord, desired_key: str | None, desired_bpm: in
     score += len(desired_tags.intersection(record.tags)) * 2
     if "dirty" in desired_tags and "clean" in record.tags:
         score -= 1.5
+    score += audio_fit_score(record)
+    return score
+
+
+def audio_fit_score(record: SampleRecord) -> float:
+    audio = record.audio
+    if not audio or audio.sample_rate is None:
+        return 0.0
+
+    score = 0.0
+    low = audio.low_energy_ratio or 0.0
+    high = audio.high_energy_ratio or 0.0
+    centroid = audio.spectral_centroid_hz or 0.0
+    transient = audio.transient_strength or 0.0
+    tail = audio.tail or ""
+
+    if record.role == "kick":
+        score += min(4.0, low * 8)
+        score += min(3.0, transient / 4)
+        if tail == "long":
+            score -= 1.2
+    elif record.role in {"snare", "clap"}:
+        score += min(3.0, transient / 5)
+        score += min(2.0, high * 5)
+        if tail == "long":
+            score -= 0.8
+    elif record.role in {"closed_hat", "open_hat"}:
+        score += min(4.0, high * 8)
+        if centroid > 3500:
+            score += 1.2
+    elif record.role == "cowbell":
+        if 900 <= centroid <= 6500:
+            score += 2.5
+        if tail == "short":
+            score += 1.0
+        if high > 0.08:
+            score += 0.8
+    elif record.role in {"bass", "bass_loop"}:
+        score += min(4.0, low * 8)
+        if high > 0.25:
+            score -= 0.8
+    elif record.group == "melodic":
+        if 600 <= centroid <= 4500:
+            score += 1.5
+        if tail == "long" and record.mode == "one_shot":
+            score -= 0.6
+    elif record.group == "fx":
+        if tail in {"medium", "long"}:
+            score += 0.8
     return score
 
 
@@ -670,6 +738,8 @@ def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | N
         for index, record in enumerate(selected, start=1):
             source = Path(record.path)
             target = target_folder / f"{index:02d}_{source.name}"
+            if target.exists():
+                target.unlink()
             shutil.copy2(source, target)
             manifest.append({
                 "section": folder,
@@ -689,6 +759,9 @@ def main() -> int:
     parser.add_argument("--root", type=Path, default=Path("sample"), help="Sample root directory")
     parser.add_argument("--json", type=Path, default=Path("output/sample_index.json"), help="Output JSON index")
     parser.add_argument("--html", type=Path, default=Path("output/sample_scan_report.html"), help="Output HTML report")
+    parser.add_argument("--cache", type=Path, default=Path("output/audio_feature_cache.json"), help="Audio feature cache")
+    parser.add_argument("--analysis-seconds", type=float, default=2.0, help="Seconds of each file to analyze for waveform features")
+    parser.add_argument("--no-audio", action="store_true", help="Skip waveform analysis and classify by names/folders only")
     parser.add_argument("--kit", type=Path, help="Optional folder to copy a recommended kit into")
     parser.add_argument("--key", help="Preferred key for kit selection, e.g. E or F#")
     parser.add_argument("--bpm", type=int, help="Preferred BPM for kit selection")
@@ -700,13 +773,25 @@ def main() -> int:
     if not root.exists():
         raise SystemExit(f"Sample root not found: {root}")
 
-    records = scan_samples(root)
+    set_analysis_seconds(args.analysis_seconds)
+    audio_cache = {}
+    if args.cache.exists():
+        try:
+            audio_cache = json.loads(args.cache.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            audio_cache = {}
+    updated_cache: dict = {}
+
+    records = scan_samples(root, audio_cache=audio_cache, updated_cache=updated_cache, analyze_audio=not args.no_audio)
+    args.cache.parent.mkdir(parents=True, exist_ok=True)
+    args.cache.write_text(json.dumps(updated_cache, ensure_ascii=False, indent=2), encoding="utf-8")
     write_json(records, args.json)
     render_report(records, args.html, root)
 
     print(f"Scanned {len(records)} audio files")
     print(f"JSON index: {args.json}")
     print(f"HTML report: {args.html}")
+    print(f"Audio cache: {args.cache}")
     for label, count in role_stats(records).most_common(12):
         print(f"{label}: {count}")
 

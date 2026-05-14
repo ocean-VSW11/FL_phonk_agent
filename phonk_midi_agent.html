@@ -1436,6 +1436,44 @@
       if (tags.includes("dirty") && recordTags.has("clean")) score -= 1.5;
       if (tags.includes("clean") && recordTags.has("dirty")) score -= 1.5;
       if (params.energy >= 74 && (record.filename || "").toLowerCase().includes("heavy")) score += 2;
+      score += audioFitScore(record);
+      return score;
+    }
+
+    function audioFitScore(record) {
+      const audio = record.audio || {};
+      if (!audio.sample_rate) return 0;
+      let score = 0;
+      const low = audio.low_energy_ratio || 0;
+      const high = audio.high_energy_ratio || 0;
+      const centroid = audio.spectral_centroid_hz || 0;
+      const transient = audio.transient_strength || 0;
+      const tail = audio.tail || "";
+
+      if (record.role === "kick") {
+        score += Math.min(4, low * 8);
+        score += Math.min(3, transient / 4);
+        if (tail === "long") score -= 1.2;
+      } else if (record.role === "snare" || record.role === "clap") {
+        score += Math.min(3, transient / 5);
+        score += Math.min(2, high * 5);
+        if (tail === "long") score -= 0.8;
+      } else if (record.role === "closed_hat" || record.role === "open_hat") {
+        score += Math.min(4, high * 8);
+        if (centroid > 3500) score += 1.2;
+      } else if (record.role === "cowbell") {
+        if (centroid >= 900 && centroid <= 6500) score += 2.5;
+        if (tail === "short") score += 1;
+        if (high > 0.08) score += 0.8;
+      } else if (record.role === "bass" || record.role === "bass_loop") {
+        score += Math.min(4, low * 8);
+        if (high > 0.25) score -= 0.8;
+      } else if (record.group === "melodic") {
+        if (centroid >= 600 && centroid <= 4500) score += 1.5;
+        if (tail === "long" && record.mode === "one_shot") score -= 0.6;
+      } else if (record.group === "fx") {
+        if (tail === "medium" || tail === "long") score += 0.8;
+      }
       return score;
     }
 
@@ -1506,6 +1544,9 @@
             record.role_label || record.role,
             record.key ? `key ${record.key}` : "",
             record.bpm ? `${record.bpm} BPM` : "",
+            record.audio && record.audio.tone_brightness ? record.audio.tone_brightness : "",
+            record.audio && record.audio.punch ? record.audio.punch : "",
+            record.audio && record.audio.tail ? `${record.audio.tail} tail` : "",
             `conf ${Number(record.confidence || 0).toFixed(2)}`,
             `score ${item.score.toFixed(1)}`
           ].filter(Boolean);
