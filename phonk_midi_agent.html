@@ -679,7 +679,7 @@
 
           <div class="card span-3">
             <label for="energy">能量 <span id="energyVal"></span></label>
-            <input id="energy" type="range" min="0" max="100" value="68">
+            <input id="energy" type="range" min="0" max="100" value="66">
             <div class="slider-row"><span>克制</span><strong>鼓/填充/力度</strong><span>冲</span></div>
           </div>
 
@@ -691,25 +691,25 @@
 
           <div class="card span-3">
             <label for="cowbellDensity">Cowbell 密度 <span id="cowbellDensityVal"></span></label>
-            <input id="cowbellDensity" type="range" min="0" max="100" value="64">
+            <input id="cowbellDensity" type="range" min="0" max="100" value="42">
             <div class="slider-row"><span>留白</span><strong>hook 音符数</strong><span>密</span></div>
           </div>
 
           <div class="card span-3">
             <label for="bassMovement">Bass 运动 <span id="bassMovementVal"></span></label>
-            <input id="bassMovement" type="range" min="0" max="100" value="48">
+            <input id="bassMovement" type="range" min="0" max="100" value="26">
             <div class="slider-row"><span>根音</span><strong>经过音/滑动感</strong><span>活跃</span></div>
           </div>
 
           <div class="card span-3">
             <label for="leadDensity">Lead 密度 <span id="leadDensityVal"></span></label>
-            <input id="leadDensity" type="range" min="0" max="100" value="38">
+            <input id="leadDensity" type="range" min="0" max="100" value="14">
             <div class="slider-row"><span>少</span><strong>回应句</strong><span>多</span></div>
           </div>
 
           <div class="card span-3">
             <label for="swing">Swing <span id="swingVal"></span></label>
-            <input id="swing" type="range" min="0" max="70" value="18">
+            <input id="swing" type="range" min="0" max="70" value="16">
             <div class="slider-row"><span>直</span><strong>16 分推拉</strong><span>松</span></div>
           </div>
 
@@ -921,11 +921,11 @@
       dorian: [0, 2, 3, 5, 7, 9, 10]
     };
     const PRESETS = {
-      dark_drift: { bpm: 128, energy: 68, darkness: 78, cowbellDensity: 64, bassMovement: 48, leadDensity: 34, swing: 20, scale: "minor" },
-      club_phonk: { bpm: 132, energy: 76, darkness: 54, cowbellDensity: 58, bassMovement: 42, leadDensity: 46, swing: 14, scale: "dorian" },
-      aggressive: { bpm: 140, energy: 88, darkness: 70, cowbellDensity: 82, bassMovement: 62, leadDensity: 50, swing: 10, scale: "harmonic_minor" },
-      memphis: { bpm: 124, energy: 58, darkness: 84, cowbellDensity: 52, bassMovement: 36, leadDensity: 28, swing: 28, scale: "phrygian" },
-      clean: { bpm: 126, energy: 52, darkness: 46, cowbellDensity: 44, bassMovement: 30, leadDensity: 26, swing: 8, scale: "minor" }
+      dark_drift: { bpm: 128, energy: 66, darkness: 78, cowbellDensity: 42, bassMovement: 26, leadDensity: 14, swing: 16, scale: "minor" },
+      club_phonk: { bpm: 132, energy: 72, darkness: 54, cowbellDensity: 46, bassMovement: 28, leadDensity: 22, swing: 12, scale: "dorian" },
+      aggressive: { bpm: 140, energy: 84, darkness: 70, cowbellDensity: 62, bassMovement: 36, leadDensity: 24, swing: 8, scale: "harmonic_minor" },
+      memphis: { bpm: 124, energy: 56, darkness: 84, cowbellDensity: 34, bassMovement: 22, leadDensity: 12, swing: 22, scale: "phrygian" },
+      clean: { bpm: 126, energy: 50, darkness: 46, cowbellDensity: 30, bassMovement: 18, leadDensity: 12, swing: 6, scale: "minor" }
     };
 
     const state = {
@@ -1025,11 +1025,12 @@
       };
 
       const totalSteps = params.bars * STEPS_PER_BAR;
+      const musicalContext = buildMusicalContext(params, random);
       generateDrums(tracks.drums, params, random, totalSteps);
-      generateBass(tracks.bass, params, random, root);
-      generateCowbell(tracks.cowbell, params, random, root);
-      generateLead(tracks.lead, params, random, root);
-      generateChords(tracks.chords, params, random, root);
+      generateBass(tracks.bass, params, random, root, musicalContext);
+      generateCowbell(tracks.cowbell, params, random, root, musicalContext);
+      generateLead(tracks.lead, params, random, root, musicalContext);
+      generateChords(tracks.chords, params, random, root, musicalContext);
 
       const composition = {
         params,
@@ -1038,6 +1039,56 @@
         summary: summarizeTracks(tracks, params)
       };
       return composition;
+    }
+
+    function buildMusicalContext(params, random) {
+      const safeDegrees = params.scale === "phrygian" ? [0, 1, 2, 4, 6] : [0, 2, 4, 6];
+      const motifBank = [
+        [
+          { pos: 0, degree: 0, accent: true },
+          { pos: 3, degree: 2 },
+          { pos: 6, degree: 4 },
+          { pos: 8, degree: 6, accent: true },
+          { pos: 11, degree: 4 },
+          { pos: 14, degree: 2 }
+        ],
+        [
+          { pos: 0, degree: 0, accent: true },
+          { pos: 3, degree: 2 },
+          { pos: 4, degree: 4 },
+          { pos: 7, degree: 6 },
+          { pos: 10, degree: 4 },
+          { pos: 14, degree: 2 }
+        ],
+        [
+          { pos: 0, degree: 0, accent: true },
+          { pos: 4, degree: 2 },
+          { pos: 8, degree: 4 },
+          { pos: 10, degree: 6 },
+          { pos: 12, degree: 4 },
+          { pos: 15, degree: 2 }
+        ],
+        [
+          { pos: 0, degree: 0, accent: true },
+          { pos: 5, degree: 2 },
+          { pos: 8, degree: 6, accent: true },
+          { pos: 12, degree: 4 },
+          { pos: 14, degree: 2 }
+        ]
+      ];
+      const motif = pick(random, motifBank).map(note => ({ ...note }));
+      const answer = motif.map(note => {
+        if (note.accent) return { ...note };
+        if (note.degree === 6) return { ...note, degree: 4 };
+        if (note.degree === 4 && random() < 0.5) return { ...note, degree: 2 };
+        return { ...note };
+      });
+      const chordProgression = params.darkness > 65 ? [0, 0, 6, 0] : [0, 0, 5, 0];
+      return {
+        safeDegrees,
+        cowbellMotif: [motif, answer],
+        chordProgression
+      };
     }
 
     function generateDrums(track, params, random, totalSteps) {
@@ -1051,114 +1102,92 @@
       for (let step = 0; step < totalSteps; step++) {
         const pos = step % STEPS_PER_BAR;
         const bar = Math.floor(step / STEPS_PER_BAR);
-        if (pos % 4 === 0) addNote(track, step, 1, kick, 96 + energy * 18, 9, "K");
+        if (pos % 4 === 0) addNote(track, step, 1, kick, 98 + energy * 16, 9, "K");
         if (pos === 4 || pos === 12) {
           addNote(track, step, 1, snare, 84 + energy * 14, 9, "S");
           if (energy > 0.55) addNote(track, step, 1, clap, 62 + energy * 24, 9, "C");
         }
-        if (pos % 2 === 0 && random() < 0.72 + energy * 0.2) {
-          addNote(track, step, 0.7, hat, 46 + energy * 35 + (pos % 4 === 2 ? 10 : 0), 9, "H");
+        if (pos === 2 || pos === 6 || pos === 10 || pos === 14) {
+          addNote(track, step, 0.65, hat, 54 + energy * 28, 9, "H");
         }
-        if (pos % 4 === 2 && random() < energy * 0.35) {
-          addNote(track, step, 0.8, openHat, 50 + energy * 30, 9, "OH");
+        if ((pos === 6 || pos === 14) && energy > 0.68) {
+          addNote(track, step, 0.8, openHat, 46 + energy * 26, 9, "OH");
         }
         const isFillBar = (bar + 1) % 4 === 0 || bar === params.bars - 1;
-        if (isFillBar && pos >= 13 && random() < energy * 0.45) {
-          addNote(track, step, 0.45, pick(random, [snare, clap, hat]), 50 + random() * 38, 9, "F");
+        if (isFillBar && energy > 0.76 && (pos === 14 || pos === 15)) {
+          addNote(track, step, 0.45, pick(random, [snare, clap]), 54 + random() * 24, 9, "F");
         }
       }
     }
 
-    function generateBass(track, params, random, root) {
+    function generateBass(track, params, random, root, musicalContext) {
       const movement = params.bassMovement / 100;
-      const darkness = params.darkness / 100;
       const rootNote = root + 36;
-      const degrees = darkness > 0.65 ? [0, 0, 4, 6, -1] : [0, 2, 4, 5, 6];
-      const basePatterns = [
-        [0, 3, 6, 8, 10, 12, 14],
-        [0, 4, 7, 10, 12, 14],
-        [0, 2, 6, 8, 11, 12, 15],
-        [0, 4, 6, 9, 12, 14]
+      const pattern = [
+        { pos: 2, degree: 0, dur: 1.5 },
+        { pos: 6, degree: 0, dur: 1.5 },
+        { pos: 10, degree: 0, dur: 1.5 },
+        { pos: 14, degree: 0, dur: 1.5 }
       ];
-      const pattern = pick(random, basePatterns);
       for (let bar = 0; bar < params.bars; bar++) {
-        for (const pos of pattern) {
-          if (random() > 0.78 + movement * 0.18 && pos !== 0 && pos !== 12) continue;
-          const step = bar * STEPS_PER_BAR + pos;
-          const degree = random() < 0.68 ? 0 : pick(random, degrees);
-          let note = degree === 0 ? rootNote : scaleNote(root, params.scale, degree, 2);
-          if (movement > 0.58 && random() < 0.18) note += random() < 0.5 ? 1 : -1;
-          const dur = pos % 4 === 0 ? pick(random, [2, 3, 4]) : pick(random, [1, 1.5, 2]);
-          addNote(track, step, dur, note, 78 + random() * 28, 1, noteName(note));
+        const progressionDegree = musicalContext.chordProgression[bar % musicalContext.chordProgression.length];
+        for (const hit of pattern) {
+          const step = bar * STEPS_PER_BAR + hit.pos;
+          let degree = movement > 0.55 && progressionDegree !== 0 ? progressionDegree : hit.degree;
+          if (movement > 0.45 && hit.pos !== 2 && random() < movement * 0.18) degree = 4;
+          const note = degree === 0 ? rootNote : scaleNote(root, params.scale, degree, 2);
+          addNote(track, step, hit.dur, note, 76 + random() * 16, 1, noteName(note));
         }
       }
     }
 
-    function generateCowbell(track, params, random, root) {
+    function generateCowbell(track, params, random, root, musicalContext) {
       const density = params.cowbellDensity / 100;
-      const darkness = params.darkness / 100;
-      const hooks = [
-        [0, 3, 6, 8, 11, 14],
-        [0, 2, 5, 7, 10, 12, 15],
-        [1, 3, 6, 9, 12, 14],
-        [0, 4, 6, 7, 10, 13]
-      ];
-      const degreesDark = [0, 2, 4, 6, 7, 9];
-      const degreesBright = [0, 1, 2, 4, 5, 7, 8];
-      const degrees = darkness > 0.55 ? degreesDark : degreesBright;
-      const motif = pick(random, hooks);
-      const callResponseShift = random() < 0.5 ? 2 : -1;
 
       for (let bar = 0; bar < params.bars; bar++) {
-        const shift = bar % 4 === 2 ? callResponseShift : 0;
-        for (const pos of motif) {
-          const probability = 0.46 + density * 0.48 + (pos % 4 === 0 ? 0.12 : 0);
-          if (random() > probability) continue;
-          const degree = pick(random, degrees) + shift;
-          const octave = random() < 0.72 ? 5 : 6;
+        const motif = musicalContext.cowbellMotif[bar % 2];
+        for (const hit of motif) {
+          if (!hit.accent && density < 0.35 && random() > 0.72 + density * 0.18) continue;
+          const degree = musicalContext.safeDegrees.includes(hit.degree) ? hit.degree : 0;
+          const octave = 6;
           const note = scaleNote(root, params.scale, degree, octave);
-          const dur = random() < 0.18 + density * 0.18 ? 1.5 : 0.75;
-          const accent = pos === 0 || pos === 8 ? 18 : 0;
-          addNote(track, bar * STEPS_PER_BAR + pos, dur, note, 74 + accent + random() * 28, 0, noteName(note));
+          const dur = hit.accent ? 0.85 : 0.65;
+          const accent = hit.accent ? 18 : 0;
+          addNote(track, bar * STEPS_PER_BAR + hit.pos, dur, note, 74 + accent + random() * 14, 0, noteName(note));
         }
       }
     }
 
-    function generateLead(track, params, random, root) {
+    function generateLead(track, params, random, root, musicalContext) {
       const density = params.leadDensity / 100;
       const phrases = [
-        [10, 11, 13, 15],
-        [6, 7, 10, 11, 14],
-        [8, 10, 11, 15],
-        [13, 14, 15]
+        [{ pos: 10, degree: 4 }, { pos: 13, degree: 2 }],
+        [{ pos: 11, degree: 6 }, { pos: 14, degree: 4 }],
+        [{ pos: 6, degree: 2 }, { pos: 10, degree: 4 }, { pos: 14, degree: 0 }],
+        [{ pos: 13, degree: 2 }, { pos: 15, degree: 0 }]
       ];
-      const degrees = [0, 1, 2, 4, 5, 6, 8, 9];
 
-      for (let bar = 1; bar < params.bars; bar += 2) {
-        if (random() > 0.32 + density * 0.58) continue;
+      for (let bar = 1; bar < params.bars; bar += 4) {
+        if (random() > 0.24 + density * 0.58) continue;
         const phrase = pick(random, phrases);
-        for (const pos of phrase) {
-          if (random() > 0.62 + density * 0.28) continue;
-          const degree = pick(random, degrees);
-          const octave = random() < 0.62 ? 5 : 6;
+        for (const hit of phrase) {
+          if (random() > 0.72 + density * 0.18) continue;
+          const degree = musicalContext.safeDegrees.includes(hit.degree) ? hit.degree : 0;
+          const octave = random() < 0.82 ? 5 : 6;
           const note = scaleNote(root, params.scale, degree, octave);
-          addNote(track, bar * STEPS_PER_BAR + pos, pick(random, [0.5, 0.75, 1, 1.5]), note, 58 + random() * 38, 2, noteName(note));
+          addNote(track, bar * STEPS_PER_BAR + hit.pos, pick(random, [0.75, 1, 1.25]), note, 56 + random() * 28, 2, noteName(note));
         }
       }
     }
 
-    function generateChords(track, params, random, root) {
-      const darkness = params.darkness / 100;
+    function generateChords(track, params, random, root, musicalContext) {
       const energy = params.energy / 100;
-      const progressions = darkness > 0.65
-        ? [[0, 6, 5, 6], [0, 0, 6, 4], [0, 5, 6, 0]]
-        : [[0, 5, 6, 4], [0, 2, 5, 6], [0, 6, 3, 4]];
-      const progression = pick(random, progressions);
+      if (params.darkness > 72 && energy < 0.75) return;
+      const progression = musicalContext.chordProgression;
       for (let bar = 0; bar < params.bars; bar++) {
         const degree = progression[bar % progression.length];
-        const positions = energy > 0.65 ? [2, 10] : [8];
+        const positions = energy > 0.72 ? [8] : [8];
         for (const pos of positions) {
-          if (random() < 0.22 && pos !== 8) continue;
           const rootChord = scaleNote(root, params.scale, degree, 4);
           const third = scaleNote(root, params.scale, degree + 2, 4);
           const fifth = scaleNote(root, params.scale, degree + 4, 4);
