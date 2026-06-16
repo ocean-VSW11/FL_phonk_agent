@@ -1478,32 +1478,66 @@
       const centroid = audio.spectral_centroid_hz || 0;
       const transient = audio.transient_strength || 0;
       const tail = audio.tail || "";
+      const duration = audio.duration_seconds || 0;
 
       if (record.role === "kick") {
-        score += Math.min(4, low * 8);
-        score += Math.min(3, transient / 4);
-        if (tail === "long") score -= 1.2;
+        score += lowerScore(low, 0.42, 3, 0.35);
+        score += rangeScore(centroid, 35, 260, 2.5, 300);
+        score += upperScore(high, 0.08, 1.5, 0.18);
+        score += rangeScore(duration, 0.08, 0.55, 1.8, 0.6);
+        if (tail === "long") score -= 2;
       } else if (record.role === "snare" || record.role === "clap") {
-        score += Math.min(3, transient / 5);
-        score += Math.min(2, high * 5);
-        if (tail === "long") score -= 0.8;
+        score += lowerScore(transient, 3, 1.5, 6);
+        score += rangeScore(centroid, 900, 5200, 2.2, 3500);
+        score += rangeScore(duration, 0.08, 1, 1, 1);
+        if (tail === "long") score -= 1.2;
       } else if (record.role === "closed_hat" || record.role === "open_hat") {
-        score += Math.min(4, high * 8);
-        if (centroid > 3500) score += 1.2;
+        score += lowerScore(high, 0.24, 2.5, 0.24);
+        score += lowerScore(centroid, 4200, 2, 4000);
+        score += upperScore(low, 0.06, 1.4, 0.12);
+        score += rangeScore(duration, 0.03, 0.8, 1, 0.8);
       } else if (record.role === "cowbell") {
-        if (centroid >= 900 && centroid <= 6500) score += 2.5;
-        if (tail === "short") score += 1;
-        if (high > 0.08) score += 0.8;
+        score += rangeScore(centroid, 750, 5200, 3, 3500);
+        score += upperScore(low, 0.18, 2, 0.25);
+        score += rangeScore(duration, 0.08, 1.8, 1.6, 1.5);
+        if (tail === "short") score += 1.2;
+        if (tail === "long") score -= 1.4;
+        if (high > 0.45) score -= 1.2;
       } else if (record.role === "bass" || record.role === "bass_loop") {
-        score += Math.min(4, low * 8);
-        if (high > 0.25) score -= 0.8;
+        score += lowerScore(low, 0.40, 3.2, 0.35);
+        score += rangeScore(centroid, 35, 520, 2.2, 650);
+        score += upperScore(high, 0.12, 1.4, 0.25);
+        score += rangeScore(duration, 0.12, 2.4, 1, 2);
       } else if (record.group === "melodic") {
-        if (centroid >= 600 && centroid <= 4500) score += 1.5;
-        if (tail === "long" && record.mode === "one_shot") score -= 0.6;
+        score += rangeScore(centroid, 350, 4200, 1.5, 4000);
+        score += upperScore(low, 0.35, 1, 0.45);
+        if (tail === "long" && record.mode === "one_shot") score -= 0.8;
       } else if (record.group === "fx") {
         if (tail === "medium" || tail === "long") score += 0.8;
       }
       return score;
+    }
+
+    function rangeScore(value, low, high, weight, tolerance) {
+      if (!Number.isFinite(value) || value <= 0) return 0;
+      if (value >= low && value <= high) return weight;
+      const t = tolerance || Math.max((high - low) * 0.75, 0.000001);
+      const distance = value < low ? low - value : value - high;
+      return -weight * Math.min(1, distance / t);
+    }
+
+    function upperScore(value, high, weight, tolerance) {
+      if (!Number.isFinite(value)) return 0;
+      if (value <= high) return weight;
+      const t = tolerance || Math.max(high, 0.000001);
+      return -weight * Math.min(1, (value - high) / t);
+    }
+
+    function lowerScore(value, low, weight, tolerance) {
+      if (!Number.isFinite(value)) return 0;
+      if (value >= low) return weight;
+      const t = tolerance || Math.max(low, 0.000001);
+      return -weight * Math.min(1, (low - value) / t);
     }
 
     function recommendSamples(params) {

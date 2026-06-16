@@ -4,6 +4,8 @@ A local, browser-based Phonk / Drift Phonk MIDI sketchpad for quickly generating
 
 The project is intentionally lightweight: the main app is a single HTML file, and the sample scanner is a dependency-free Python script.
 
+There is also an optional LangGraph-style workflow in `tools/phonk_workflow.py`. It turns the scanner and kit builder into agent nodes: interpret a production brief, scan samples, select a kit, review quality, run an optional LLM sample-fit judge, automatically reselect weak sections, and write a session report.
+
 ## What It Does
 
 - Generates Phonk / Drift Phonk MIDI sketches in the browser.
@@ -25,7 +27,9 @@ The repository does not include commercial sample packs. Bring your own samples.
 FL_phonk_agent/
 ├─ phonk_midi_agent.html          # Main browser app
 ├─ tools/
-│  └─ sample_indexer.py           # Sample scanner and kit builder
+│  ├─ audio_analyzer.py           # Lightweight WAV/AIFF feature extraction
+│  ├─ sample_indexer.py           # Sample scanner and kit builder
+│  └─ phonk_workflow.py           # LangGraph-style agent workflow
 ├─ sample/
 │  └─ .gitkeep                    # Put your local sample packs here
 ├─ output/
@@ -33,6 +37,8 @@ FL_phonk_agent/
 │  └─ kits/
 │     └─ .gitkeep                 # Generated sample kits go here
 ├─ README.md
+├─ requirements-agent.txt         # Optional LangGraph dependency
+├─ .env.example                   # Safe provider config template
 ├─ LICENSE
 ├─ .gitattributes
 └─ .gitignore
@@ -43,6 +49,8 @@ FL_phonk_agent/
 - A modern browser: Chrome, Edge, Firefox, or Safari.
 - Python 3.10 or newer for sample scanning and kit generation.
 - No Python package install is required. `tools/sample_indexer.py` only uses the Python standard library.
+- Optional: `langgraph` for graph execution in `tools/phonk_workflow.py`.
+- Optional: any OpenAI-compatible chat completion provider for the LLM judgment node.
 
 ## Quick Start
 
@@ -167,6 +175,110 @@ The kit folder includes subfolders such as:
 - `loops_optional/`
 
 It also writes a `manifest.json` so you can see which original sample each copied file came from.
+
+## Run The Agent Workflow
+
+This is the recommended next step if you want the project to feel more like an agent instead of a single algorithm.
+
+Without installing anything, it runs the same nodes as a linear local workflow:
+
+```bash
+python3 ./tools/phonk_workflow.py \
+  --brief "dark dirty drift phonk E minor 128 bpm hard kick cutting cowbell" \
+  --root ./sample \
+  --out ./output/sessions \
+  --seed first-agent-test
+```
+
+It creates a session folder like:
+
+```text
+output/sessions/<session-id>/
+├─ sample_index.json
+├─ sample_scan_report.html
+├─ auto_reselect_plan.json
+├─ llm_sample_review.json
+├─ phonk_agent_session_report.html
+├─ kit/
+   ├─ manifest.json
+   ├─ kit_selection_report.html
+   ├─ kick/
+   ├─ cowbell/
+   └─ ...
+└─ kit_revision_2/
+   ├─ manifest.json
+   ├─ kit_selection_report.html
+   └─ ...
+```
+
+Open `phonk_agent_session_report.html` first. It explains what the agent understood from your brief, which samples it selected, why it selected them, which sounds are risky enough to review manually, what the LLM judge thinks if a provider is configured, and what changed in the automatic second-pass kit.
+
+### Enable The LLM Judge
+
+The LLM node is optional and safe by default. If `.env` is empty, the workflow still runs, writes `llm_sample_review.json` with `status: skipped`, and skips automatic second-pass reselect.
+
+Copy the template if needed:
+
+```bash
+cp .env.example .env
+```
+
+Then fill these fields in `.env`:
+
+```bash
+PHONK_LLM_ENABLED=auto
+PHONK_LLM_PROVIDER=custom
+PHONK_LLM_BASE_URL=https://your-openai-compatible-provider/v1
+PHONK_LLM_API_KEY=your_api_key_here
+PHONK_LLM_MODEL=your_model_name
+PHONK_LLM_TEMPERATURE=0.2
+PHONK_LLM_TIMEOUT=60
+PHONK_LLM_MAX_TOKENS=1400
+```
+
+Provider labels currently reserved:
+
+| Provider label | Notes |
+| --- | --- |
+| `custom` | Use any OpenAI-compatible `PHONK_LLM_BASE_URL`. |
+| `openai` | Uses OpenAI-compatible chat completions. |
+| `deepseek` | Useful for cost-effective reasoning and Chinese prompts. |
+| `moonshot` | Useful for Chinese-language review workflows. |
+| `siliconflow` | Useful as a multi-model third-party gateway. |
+| `openrouter` | Useful as a multi-model routing gateway. |
+| `groq` | Useful for very fast open model inference. |
+| `volcengine` | Useful for Ark/OpenAI-compatible deployments. |
+| `zhipu` | Useful for GLM/OpenAI-compatible deployments. |
+
+The node sends only the selected kit manifest, algorithm scores, file names, and reasons. It does not upload your audio files.
+
+When the LLM returns a caution/replacement status, the workflow converts weak sections and replacement candidates into a temporary ban list, protects the core kick/bass/cowbell files the LLM liked, and creates:
+
+```text
+output/sessions/<session-id>/kit_revision_2/
+```
+
+The second-pass selection does not permanently edit `output/sample_preferences.json`; it only applies temporary bans inside that session.
+
+To enable real LangGraph execution:
+
+```bash
+python3 -m pip install -r requirements-agent.txt
+```
+
+Then run the same `phonk_workflow.py` command again. If LangGraph is available, the script uses `StateGraph`; otherwise it prints `Engine: linear fallback`.
+
+Current workflow nodes:
+
+| Node | Job |
+| --- | --- |
+| `interpret_brief` | Parse natural-language intent into key, BPM, preset, and style tags. |
+| `ensure_sample_index` | Scan the sample folder and write a session-local index/report. |
+| `select_sample_kit` | Build a FL-ready kit using the current scoring profiles. |
+| `quality_review` | Flag missing core roles, low scores, key mismatch, and missing waveform features. |
+| `llm_sample_review` | Ask an OpenAI-compatible model to judge whether the selected sounds feel like one phonk kit. |
+| `auto_reselect_kit` | Convert LLM weak sections into temporary bans and build `kit_revision_2`. |
+| `write_session_report` | Write a self-contained HTML report for review and iteration. |
 
 ## Path Rules
 

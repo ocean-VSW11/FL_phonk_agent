@@ -463,6 +463,48 @@ def role_stats(records: Iterable[SampleRecord]) -> Counter:
     return Counter(record.role_label for record in records)
 
 
+def default_preferences() -> dict:
+    return {
+        "banned_paths": [],
+        "favorite_paths": [],
+        "role_tag_boosts": {
+            "kick": {"heavy": 1.2, "hard": 0.8, "short": 0.8},
+            "cowbell": {"dirty": 1.2, "dark": 0.8, "cutting": 0.8, "short": 0.6},
+            "bass": {"sub-heavy": 1.4, "dark": 0.8, "heavy": 0.8},
+            "closed_hat": {"sharp": 1.0, "very punchy": 0.8, "short": 0.6},
+            "open_hat": {"sharp": 0.8, "short": 0.4},
+            "snare": {"punchy": 0.8, "very punchy": 1.0, "short": 0.4},
+            "clap": {"bright": 0.6, "very punchy": 0.8, "short": 0.4},
+        },
+        "filename_boosts": {
+            "kick": {"hard": 0.8, "heavy": 1.0, "punch": 0.8},
+            "cowbell": {"dark": 1.0, "dirty": 1.0, "phonk": 0.5},
+            "bass": {"808": 1.0, "dist": 0.8, "reese": 0.5},
+        },
+    }
+
+
+def load_preferences(path: Path) -> dict:
+    if path.exists():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            loaded = {}
+    else:
+        loaded = {}
+
+    prefs = default_preferences()
+    for key, value in loaded.items():
+        if isinstance(value, dict) and isinstance(prefs.get(key), dict):
+            prefs[key].update(value)
+        else:
+            prefs[key] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        path.write_text(json.dumps(prefs, ensure_ascii=False, indent=2), encoding="utf-8")
+    return prefs
+
+
 def render_report(records: list[SampleRecord], output_path: Path, root: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     stats = role_stats(records)
@@ -650,74 +692,184 @@ def render_report(records: list[SampleRecord], output_path: Path, root: Path) ->
     output_path.write_text(content, encoding="utf-8")
 
 
-def score_for_kit(record: SampleRecord, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str]) -> float:
+def range_score(value: float | None, low: float, high: float, weight: float, tolerance: float | None = None) -> float:
+    if value is None:
+        return 0.0
+    if low <= value <= high:
+        return weight
+    tolerance = tolerance if tolerance is not None else max((high - low) * 0.75, 1e-6)
+    if value < low:
+        distance = low - value
+    else:
+        distance = value - high
+    return -weight * min(1.0, distance / tolerance)
+
+
+def upper_score(value: float | None, high: float, weight: float, tolerance: float | None = None) -> float:
+    if value is None:
+        return 0.0
+    if value <= high:
+        return weight
+    tolerance = tolerance if tolerance is not None else max(high, 1e-6)
+    return -weight * min(1.0, (value - high) / tolerance)
+
+
+def lower_score(value: float | None, low: float, weight: float, tolerance: float | None = None) -> float:
+    if value is None:
+        return 0.0
+    if value >= low:
+        return weight
+    tolerance = tolerance if tolerance is not None else max(low, 1e-6)
+    return -weight * min(1.0, (low - value) / tolerance)
+
+
+def score_for_kit(record: SampleRecord, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str], preferences: dict | None = None) -> float:
+    return score_breakdown(record, desired_key, desired_bpm, desired_tags, preferences)["total"]
+
+
+def score_breakdown(record: SampleRecord, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str], preferences: dict | None = None) -> dict[str, float | list[str]]:
+    notes: list[str] = []
     score = record.confidence * 10
+    notes.append(f"classification {record.confidence:.2f}")
+
     if desired_key and record.key:
-        score += 5 if record.key == desired_key else -1
+        if record.key == desired_key:
+            score += 5
+            notes.append(f"key match {desired_key}")
+        else:
+            score -= 1
+            notes.append(f"key mismatch {record.key}")
     if desired_bpm and record.bpm:
-        score += max(0, 4 - abs(record.bpm - desired_bpm) / 4)
-    score += len(desired_tags.intersection(record.tags)) * 2
+        bpm_score = max(0, 4 - abs(record.bpm - desired_bpm) / 4)
+        score += bpm_score
+        if bpm_score:
+            notes.append(f"bpm close +{bpm_score:.1f}")
+    tag_score = len(desired_tags.intersection(record.tags)) * 2
+    score += tag_score
+    if tag_score:
+        notes.append(f"style tags +{tag_score:.1f}")
     if "dirty" in desired_tags and "clean" in record.tags:
         score -= 1.5
-    score += audio_fit_score(record)
-    return score
+        notes.append("clean sample in dirty kit")
+
+    audio_score, audio_notes = audio_fit_score(record)
+    score += audio_score
+    notes.extend(audio_notes)
+
+    pref_score, pref_notes = preference_score(record, preferences or {})
+    score += pref_score
+    notes.extend(pref_notes)
+    return {"total": round(score, 3), "notes": notes}
 
 
-def audio_fit_score(record: SampleRecord) -> float:
-    audio = record.audio
-    if not audio or audio.sample_rate is None:
-        return 0.0
+def preference_score(record: SampleRecord, preferences: dict) -> tuple[float, list[str]]:
+    notes = []
+    path = record.path
+    filename = record.filename.lower()
+    if path in set(preferences.get("banned_paths", [])):
+        return -999.0, ["banned by preference"]
 
     score = 0.0
+    if path in set(preferences.get("favorite_paths", [])):
+        score += 12.0
+        notes.append("favorite sample")
+
+    tag_boosts = preferences.get("role_tag_boosts", {}).get(record.role, {})
+    for tag in record.tags:
+        if tag in tag_boosts:
+            score += float(tag_boosts[tag])
+            notes.append(f"preferred tag {tag}")
+
+    filename_boosts = preferences.get("filename_boosts", {}).get(record.role, {})
+    for text, amount in filename_boosts.items():
+        if text.lower() in filename:
+            score += float(amount)
+            notes.append(f"preferred name {text}")
+
+    return score, notes
+
+
+def audio_fit_score(record: SampleRecord) -> tuple[float, list[str]]:
+    audio = record.audio
+    if not audio or audio.sample_rate is None:
+        return 0.0, ["no waveform features"]
+
+    score = 0.0
+    notes: list[str] = []
     low = audio.low_energy_ratio or 0.0
     high = audio.high_energy_ratio or 0.0
     centroid = audio.spectral_centroid_hz or 0.0
     transient = audio.transient_strength or 0.0
     tail = audio.tail or ""
+    duration = audio.duration_seconds
 
     if record.role == "kick":
-        score += min(4.0, low * 8)
-        score += min(3.0, transient / 4)
+        score += lower_score(low, 0.42, 3.0, 0.35)
+        score += range_score(centroid, 35, 260, 2.5, 300)
+        score += upper_score(high, 0.08, 1.5, 0.18)
+        score += range_score(duration, 0.08, 0.55, 1.8, 0.6)
+        if tail == "long":
+            score -= 2.0
+            notes.append("kick tail too long")
+        if score > 0:
+            notes.append("kick profile fit")
+    elif record.role in {"snare", "clap"}:
+        score += lower_score(transient, 3.0, 1.5, 6)
+        score += range_score(centroid, 900, 5200, 2.2, 3500)
+        score += range_score(duration, 0.08, 1.0, 1.0, 1.0)
         if tail == "long":
             score -= 1.2
-    elif record.role in {"snare", "clap"}:
-        score += min(3.0, transient / 5)
-        score += min(2.0, high * 5)
-        if tail == "long":
-            score -= 0.8
+            notes.append("snare/clap tail long")
+        if score > 0:
+            notes.append("snare/clap profile fit")
     elif record.role in {"closed_hat", "open_hat"}:
-        score += min(4.0, high * 8)
-        if centroid > 3500:
-            score += 1.2
+        score += lower_score(high, 0.24, 2.5, 0.24)
+        score += lower_score(centroid, 4200, 2.0, 4000)
+        score += upper_score(low, 0.06, 1.4, 0.12)
+        score += range_score(duration, 0.03, 0.8, 1.0, 0.8)
+        if score > 0:
+            notes.append("hat profile fit")
     elif record.role == "cowbell":
-        if 900 <= centroid <= 6500:
-            score += 2.5
+        score += range_score(centroid, 750, 5200, 3.0, 3500)
+        score += upper_score(low, 0.18, 2.0, 0.25)
+        score += range_score(duration, 0.08, 1.8, 1.6, 1.5)
         if tail == "short":
-            score += 1.0
-        if high > 0.08:
-            score += 0.8
+            score += 1.2
+        elif tail == "long":
+            score -= 1.4
+            notes.append("cowbell tail long")
+        if high > 0.45:
+            score -= 1.2
+            notes.append("cowbell too hissy")
+        if score > 0:
+            notes.append("cowbell profile fit")
     elif record.role in {"bass", "bass_loop"}:
-        score += min(4.0, low * 8)
-        if high > 0.25:
-            score -= 0.8
+        score += lower_score(low, 0.40, 3.2, 0.35)
+        score += range_score(centroid, 35, 520, 2.2, 650)
+        score += upper_score(high, 0.12, 1.4, 0.25)
+        score += range_score(duration, 0.12, 2.4, 1.0, 2.0)
+        if score > 0:
+            notes.append("bass profile fit")
     elif record.group == "melodic":
-        if 600 <= centroid <= 4500:
-            score += 1.5
+        score += range_score(centroid, 350, 4200, 1.5, 4000)
+        score += upper_score(low, 0.35, 1.0, 0.45)
         if tail == "long" and record.mode == "one_shot":
-            score -= 0.6
+            score -= 0.8
+            notes.append("melodic tail long")
     elif record.group == "fx":
         if tail in {"medium", "long"}:
             score += 0.8
-    return score
+            notes.append("fx tail fit")
+    return score, notes
 
 
-def choose(records: list[SampleRecord], roles: list[str], count: int, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str]) -> list[SampleRecord]:
+def choose(records: list[SampleRecord], roles: list[str], count: int, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str], preferences: dict | None = None) -> list[SampleRecord]:
     pool = [record for record in records if record.role in roles]
-    ranked = sorted(pool, key=lambda record: score_for_kit(record, desired_key, desired_bpm, desired_tags), reverse=True)
+    ranked = sorted(pool, key=lambda record: score_for_kit(record, desired_key, desired_bpm, desired_tags, preferences), reverse=True)
     return ranked[:count]
 
 
-def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | None, desired_bpm: int | None, tags: set[str], seed: str) -> list[dict[str, str]]:
+def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | None, desired_bpm: int | None, tags: set[str], seed: str, preferences: dict | None = None) -> list[dict[str, str]]:
     random.seed(seed)
     kit_plan = [
         ("kick", ["kick"], 3),
@@ -732,7 +884,7 @@ def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | N
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest = []
     for folder, roles, count in kit_plan:
-        selected = choose(records, roles, count, desired_key, desired_bpm, tags)
+        selected = choose(records, roles, count, desired_key, desired_bpm, tags, preferences)
         target_folder = output_dir / folder
         target_folder.mkdir(exist_ok=True)
         for index, record in enumerate(selected, start=1):
@@ -741,17 +893,74 @@ def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | N
             if target.exists():
                 target.unlink()
             shutil.copy2(source, target)
+            breakdown = score_breakdown(record, desired_key, desired_bpm, tags, preferences)
             manifest.append({
                 "section": folder,
                 "role": record.role_label,
                 "source": str(source),
                 "target": str(target),
                 "confidence": f"{record.confidence:.2f}",
+                "score": f"{breakdown['total']:.2f}",
+                "why": breakdown["notes"],
                 "key": record.key or "",
                 "bpm": str(record.bpm or ""),
             })
     (output_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    render_kit_report(manifest, output_dir / "kit_selection_report.html")
     return manifest
+
+
+def render_kit_report(manifest: list[dict[str, object]], output_path: Path) -> None:
+    rows = []
+    for item in manifest:
+        why = "; ".join(str(part) for part in item.get("why", []))
+        rows.append(
+            f"""
+            <tr>
+              <td>{html_escape(item.get("section", ""))}</td>
+              <td>{html_escape(item.get("score", ""))}</td>
+              <td>{html_escape(item.get("role", ""))}</td>
+              <td>{html_escape(Path(str(item.get("source", ""))).name)}</td>
+              <td>{html_escape(item.get("key", ""))}</td>
+              <td>{html_escape(item.get("bpm", ""))}</td>
+              <td>{html_escape(why)}</td>
+              <td class="path">{html_escape(item.get("source", ""))}</td>
+            </tr>
+            """
+        )
+
+    content = f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kit Selection Report</title>
+  <style>
+    body {{ margin: 0; background: #f7f8fa; color: #1c222b; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }}
+    header {{ padding: 24px; background: #111827; color: #fff; }}
+    main {{ padding: 20px; max-width: 1400px; margin: 0 auto; }}
+    table {{ width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #d8dee6; }}
+    th, td {{ padding: 9px 10px; border-bottom: 1px solid #d8dee6; text-align: left; vertical-align: top; }}
+    th {{ background: #eef3f7; font-size: 12px; text-transform: uppercase; }}
+    .path {{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; word-break: break-all; }}
+    p {{ color: #cbd5e1; max-width: 900px; }}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Kit Selection Report</h1>
+    <p>用于审查这套 kit 为什么被选中。听起来不合适的采样，可以把 source 路径加入 output/sample_preferences.json 的 banned_paths。</p>
+  </header>
+  <main>
+    <table>
+      <thead><tr><th>Section</th><th>Score</th><th>Role</th><th>File</th><th>Key</th><th>BPM</th><th>Why</th><th>Source</th></tr></thead>
+      <tbody>{''.join(rows)}</tbody>
+    </table>
+  </main>
+</body>
+</html>
+"""
+    output_path.write_text(content, encoding="utf-8")
 
 
 def main() -> int:
@@ -760,6 +969,7 @@ def main() -> int:
     parser.add_argument("--json", type=Path, default=Path("output/sample_index.json"), help="Output JSON index")
     parser.add_argument("--html", type=Path, default=Path("output/sample_scan_report.html"), help="Output HTML report")
     parser.add_argument("--cache", type=Path, default=Path("output/audio_feature_cache.json"), help="Audio feature cache")
+    parser.add_argument("--preferences", type=Path, default=Path("output/sample_preferences.json"), help="Sample selection preferences")
     parser.add_argument("--analysis-seconds", type=float, default=2.0, help="Seconds of each file to analyze for waveform features")
     parser.add_argument("--no-audio", action="store_true", help="Skip waveform analysis and classify by names/folders only")
     parser.add_argument("--kit", type=Path, help="Optional folder to copy a recommended kit into")
@@ -781,6 +991,7 @@ def main() -> int:
         except json.JSONDecodeError:
             audio_cache = {}
     updated_cache: dict = {}
+    preferences = load_preferences(args.preferences)
 
     records = scan_samples(root, audio_cache=audio_cache, updated_cache=updated_cache, analyze_audio=not args.no_audio)
     args.cache.parent.mkdir(parents=True, exist_ok=True)
@@ -792,14 +1003,16 @@ def main() -> int:
     print(f"JSON index: {args.json}")
     print(f"HTML report: {args.html}")
     print(f"Audio cache: {args.cache}")
+    print(f"Preferences: {args.preferences}")
     for label, count in role_stats(records).most_common(12):
         print(f"{label}: {count}")
 
     if args.kit:
         tags = {tag.strip().lower() for tag in args.tags.split(",") if tag.strip()}
-        manifest = make_kit(records, args.kit, args.key, args.bpm, tags, args.seed)
+        manifest = make_kit(records, args.kit, args.key, args.bpm, tags, args.seed, preferences)
         print(f"Kit files copied: {len(manifest)}")
         print(f"Kit folder: {args.kit}")
+        print(f"Kit report: {args.kit / 'kit_selection_report.html'}")
 
     return 0
 

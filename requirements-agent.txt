@@ -1,0 +1,4 @@
+# Optional dependencies for the graph-based agent workflow.
+# The project still runs without these; tools/phonk_workflow.py falls back to
+# the same nodes in a plain linear workflow when LangGraph is unavailable.
+langgraph>=0.2
