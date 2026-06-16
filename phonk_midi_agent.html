@@ -443,7 +443,7 @@
 
     .sample-toolbar {
       display: grid;
-      grid-template-columns: minmax(260px, 1fr) auto auto;
+      grid-template-columns: minmax(260px, 1fr) repeat(4, auto);
       gap: 10px;
       align-items: end;
     }
@@ -516,6 +516,44 @@
       background: #fff;
       color: var(--text);
       font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .agent-panel {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-2);
+      padding: 12px;
+    }
+
+    .agent-status {
+      display: grid;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .agent-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .agent-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 34px;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 13px;
     }
 
     .toast {
@@ -795,6 +833,7 @@
               </div>
               <button id="refreshSamplesBtn">刷新推荐</button>
               <button id="copyKitCommandBtn">复制 kit 生成命令</button>
+              <button id="rescanSamplesBtn">重新识别采样</button>
             </div>
             <div class="pill-row" id="sampleTags"></div>
           </div>
@@ -805,8 +844,18 @@
               <textarea id="kitCommand" readonly></textarea>
               <button id="copyKitCommandBtn2">复制命令</button>
             </div>
+            <div class="agent-panel">
+              <div class="buttons">
+                <button class="primary" id="runWorkflowBtn">运行 Agent 工作流</button>
+                <button id="copyWorkflowCommandBtn">复制工作流命令</button>
+              </div>
+              <div class="agent-status" id="workflowStatus">
+                启动本地服务后，这里可以直接生成 LLM 审查后的 kit_revision_2。
+              </div>
+              <div class="agent-links" id="workflowLinks"></div>
+            </div>
             <div class="field-note">
-              网页负责“看推荐和决策”；真正复制音频文件由本地 Python 命令完成，会把选出的采样整理到 output/kits/ 下面。
+              直接打开 HTML 时只能复制命令；用本地服务打开时，可以点击运行工作流并生成 output/sessions/ 里的报告和 kit_revision_2。
             </div>
           </div>
         </div>
@@ -1661,6 +1710,156 @@
       return lines.join(isWindows ? " `\n" : " \\\n");
     }
 
+    function localApiBase() {
+      if (location.protocol.startsWith("http") && /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) {
+        return `${location.protocol}//${location.host}`;
+      }
+      return "http://127.0.0.1:8765";
+    }
+
+    function workflowBrief(params, tags) {
+      const scaleText = params.scale.replace(/_/g, " ");
+      return `${params.preset.replace(/_/g, " ")} ${params.key} ${scaleText} ${params.bpm} bpm ${params.bars} bars ${tags.join(" ")}`.trim();
+    }
+
+    function workflowSessionId(params) {
+      const safeKey = fileSafe(params.key).replace(/#/g, "sharp");
+      return `web_${fileSafe(params.preset)}_${safeKey}_${params.bpm}bpm_${fileSafe(params.seed).replace(/#/g, "sharp")}`;
+    }
+
+    function makeWorkflowPayload(params = getParams()) {
+      const tags = kitTags(params);
+      return {
+        brief: workflowBrief(params, tags),
+        preset: params.preset,
+        key: params.key,
+        scale: params.scale,
+        bpm: params.bpm,
+        bars: params.bars,
+        seed: params.seed,
+        tags: tags.join(","),
+        session_id: workflowSessionId(params)
+      };
+    }
+
+    function makeWorkflowCommand(params = getParams()) {
+      const payload = makeWorkflowPayload(params);
+      const isWindows = /Win/i.test(navigator.platform || navigator.userAgent || "");
+      const lines = isWindows ? [
+        "py -3 .\\tools\\phonk_workflow.py",
+        `  --brief "${payload.brief}"`,
+        "  --root .\\sample",
+        "  --out .\\output\\sessions",
+        `  --session-id ${payload.session_id}`,
+        `  --seed ${payload.seed}`,
+        `  --key ${payload.key}`,
+        `  --bpm ${payload.bpm}`,
+        `  --tags ${payload.tags}`
+      ] : [
+        "python3 ./tools/phonk_workflow.py",
+        `  --brief "${payload.brief}"`,
+        "  --root ./sample",
+        "  --out ./output/sessions",
+        `  --session-id ${payload.session_id}`,
+        `  --seed ${payload.seed}`,
+        `  --key ${payload.key}`,
+        `  --bpm ${payload.bpm}`,
+        `  --tags ${payload.tags}`
+      ];
+      return lines.join(isWindows ? " `\n" : " \\\n");
+    }
+
+    function updateWorkflowCommand() {
+      const commandBox = document.getElementById("kitCommand");
+      if (!commandBox) return;
+      commandBox.value = makeWorkflowCommand(getParams());
+    }
+
+    function setWorkflowStatus(message, cls = "") {
+      const status = document.getElementById("workflowStatus");
+      if (!status) return;
+      status.innerHTML = `<div class="${cls}">${message}</div>`;
+    }
+
+    function renderWorkflowLinks(result) {
+      const links = document.getElementById("workflowLinks");
+      if (!links) return;
+      links.innerHTML = "";
+      const items = [
+        ["打开 Session 报告", result.report],
+        ["打开初版 Kit 报告", result.kit ? `${result.kit}/kit_selection_report.html` : ""],
+        ["打开 Revision Kit 报告", result.revision_kit ? `${result.revision_kit}/kit_selection_report.html` : ""],
+        ["LLM JSON", result.llm_review],
+        ["二次选样计划", result.auto_reselect_plan]
+      ].filter(item => item[1]);
+      for (const [label, path] of items) {
+        const a = document.createElement("a");
+        a.href = browserPath(path);
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = label;
+        links.appendChild(a);
+      }
+    }
+
+    function browserPath(path) {
+      return String(path || "").split("/").map(part => encodeURIComponent(part)).join("/");
+    }
+
+    async function checkLocalServerStatus() {
+      try {
+        const response = await fetch(`${localApiBase()}/api/status`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        if (result.ok) {
+          setWorkflowStatus("本地 Agent 服务已连接，可以直接运行工作流。");
+          return;
+        }
+      } catch (error) {
+        setWorkflowStatus("未检测到本地 Agent 服务。直接打开 HTML 时可以继续生成/试听/下载 MIDI；如要一键生成 kit_revision_2，请先运行 python3 ./tools/phonk_agent_server.py。");
+      }
+    }
+
+    async function runWorkflowFromPage() {
+      ensureComposition();
+      const payload = makeWorkflowPayload(getParams());
+      setWorkflowStatus("Agent 工作流运行中：扫描采样、选择 kit、调用 LLM、二次选样。这个过程可能需要 30-60 秒。");
+      renderWorkflowLinks({});
+      try {
+        const response = await fetch(`${localApiBase()}/api/workflow`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+          const details = [result.error, result.stderr, result.stdout].filter(Boolean).join("\n").slice(0, 1200);
+          throw new Error(details || `HTTP ${response.status}`);
+        }
+        setWorkflowStatus(`完成：${result.session_id}<br>Revision Kit：${result.revision_kit}<br><span class="field-note">优先打开 Session 报告看 LLM 判断和二次选样变化。</span>`, "ok");
+        renderWorkflowLinks(result);
+        showToast("Agent 工作流完成");
+      } catch (error) {
+        setWorkflowStatus(`运行失败：${String(error.message || error)}<br><span class="field-note">确认已启动：python3 ./tools/phonk_agent_server.py</span>`, "warn");
+        showToast("工作流运行失败");
+      }
+    }
+
+    async function rescanSamplesFromPage() {
+      const status = document.getElementById("sampleIndexStatus");
+      status.textContent = "正在重新识别 sample/，请稍等。";
+      try {
+        const response = await fetch(`${localApiBase()}/api/rescan`, { method: "POST" });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.stderr || result.error || `HTTP ${response.status}`);
+        status.textContent = "重新识别完成，正在加载 output/sample_index.json。";
+        await loadSampleIndexFromUrl();
+        showToast("采样索引已刷新");
+      } catch (error) {
+        status.textContent = `重新识别失败：${String(error.message || error)}。确认已启动 python3 ./tools/phonk_agent_server.py。`;
+      }
+    }
+
     async function loadSampleIndexFromUrl() {
       const status = document.getElementById("sampleIndexStatus");
       try {
@@ -1818,6 +2017,9 @@
     document.getElementById("refreshSamplesBtn").addEventListener("click", renderSampleRecommendations);
     document.getElementById("copyKitCommandBtn").addEventListener("click", () => copyText(document.getElementById("kitCommand").value));
     document.getElementById("copyKitCommandBtn2").addEventListener("click", () => copyText(document.getElementById("kitCommand").value));
+    document.getElementById("copyWorkflowCommandBtn").addEventListener("click", () => copyText(makeWorkflowCommand(getParams())));
+    document.getElementById("runWorkflowBtn").addEventListener("click", runWorkflowFromPage);
+    document.getElementById("rescanSamplesBtn").addEventListener("click", rescanSamplesFromPage);
 
     for (const id of ["energy", "darkness", "cowbellDensity", "bassMovement", "leadDensity", "swing"]) {
       document.getElementById(id).addEventListener("input", syncRangeLabels);
@@ -1829,6 +2031,7 @@
     syncRangeLabels();
     generateAndRender();
     loadSampleIndexFromUrl();
+    checkLocalServerStatus();
   </script>
 </body>
 </html>
