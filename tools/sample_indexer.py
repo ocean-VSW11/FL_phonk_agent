@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local sample-pack scanner for the Phonk MIDI Agent.
+"""Local sample-pack scanner for the Phonk MIDI Kit Agent.
 
 The scanner is intentionally dependency-free. It classifies audio files from
 folder/file names first, then extracts light WAV/AIFF metadata when possible.

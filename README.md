@@ -1,6 +1,9 @@
-# Phonk House MIDI Agent
+# Phonk MIDI Kit Agent
 
-这是一个本地运行的 phonk / drift phonk 编曲辅助工具。
+[![中文](https://img.shields.io/badge/语言-中文-0f766e)](./README.md)
+[![English](https://img.shields.io/badge/Language-English-64748b)](./README.en.md)
+
+Phonk MIDI Kit Agent 是一个本地运行的 AI / LangGraph phonk 编曲助手，面向 FL Studio 制作人：生成 phonk / drift phonk MIDI 草稿，扫描本地采样包，并自动推荐经过 LLM 审查和二次筛选的 sample kit。
 
 它主要做两件事：
 
@@ -8,6 +11,15 @@
 - 根据当前 MIDI 参数，为你的采样包生成一套经过 LLM 审查和二次筛选的 sample kit。
 
 项目不会上传你的音频文件。LLM 节点只会看到文件名、分类、算法评分和选样理由，不会读取或上传真实音频。
+
+## GitHub 仓库建议
+
+| 项目 | 建议 |
+| --- | --- |
+| 仓库名 | `phonk-midi-kit-agent` |
+| GitHub 描述 | `AI MIDI generator and sample-kit selector for phonk / drift phonk producers using FL Studio.` |
+| Topics | `phonk`, `drift-phonk`, `fl-studio`, `midi-generator`, `sample-pack`, `sample-kit`, `langgraph`, `ai-agent`, `music-ai`, `beatmaking` |
+| 一句话定位 | 给 phonk 制作人用的本地 MIDI 草稿生成器 + 采样包自动选样 agent。 |
 
 ## 你会用到什么
 
@@ -362,234 +374,6 @@ kit_revision_2/
 
 ```text
 kit/
-```
-
-## English Guide
-
-Phonk House MIDI Agent is a local tool for quickly sketching phonk / drift phonk ideas and matching them with your own sample packs.
-
-It has two main jobs:
-
-- Generate, preview, and download MIDI sketches in the browser.
-- Build a sample kit from your local library, then let the LLM review it and automatically create a second-pass `kit_revision_2/`.
-
-Your audio files are not uploaded. The LLM review only receives filenames, roles, scores, and selection reasons.
-
-### What You Use
-
-| Goal | Where |
-| --- | --- |
-| Generate and preview MIDI | `phonk_midi_agent.html` |
-| Download combined or stem MIDI | `导出 MIDI` / Export MIDI section |
-| Rescan new sample packs | `重新识别采样` / Rescan samples |
-| Run the full agent workflow | `运行 Agent 工作流` / Run Agent workflow |
-| Understand why samples were chosen | `phonk_agent_session_report.html` |
-| Use the final kit in FL Studio | `output/sessions/<session-id>/kit_revision_2/` |
-
-### Quick Start
-
-1. Put your sample packs in:
-
-```text
-sample/
-```
-
-Example:
-
-```text
-sample/
-└─ My Phonk Pack/
-   ├─ One Shots/
-   ├─ Loops/
-   └─ Drums/
-```
-
-2. Start the local web bridge:
-
-```bash
-python3 ./tools/phonk_agent_server.py
-```
-
-It opens:
-
-```text
-http://127.0.0.1:8765/phonk_midi_agent.html
-```
-
-This localhost bridge lets the HTML page call local Python scripts. If you only double-click the HTML file, MIDI generation still works, but Python actions such as rescanning samples and running the workflow will not work.
-
-### Browser Workflow
-
-Use the `生成参数` / Generation Parameters section first.
-
-| Control | Meaning |
-| --- | --- |
-| `风格预设` | Style preset: dark drift, club phonk, aggressive, etc. |
-| `主音` | Root key for MIDI and kit matching. |
-| `音阶` | Scale color, usually Natural Minor. |
-| `长度` | Sketch length. Start with 8 bars. |
-| `BPM` | Project tempo. |
-| `Seed` | Same seed reproduces the same sketch/session. |
-| `能量` | Drum energy, velocity, and fills. |
-| `暗度` | Darker or brighter melodic behavior. |
-| `Cowbell 密度` | Cowbell hook note density. |
-| `Bass 运动` | Bass movement amount. |
-| `Lead 密度` | Lead answer phrase density. |
-| `Swing` | 16th-note timing push/pull. |
-
-Main buttons:
-
-| Button | Use it when |
-| --- | --- |
-| `生成 MIDI 草稿` | Generate a new MIDI sketch. |
-| `换一个 seed` | Keep the direction but try a new variation. |
-| `播放浏览器预览` | Preview the MIDI in the browser before opening FL Studio. |
-| `停止` | Stop browser playback. |
-
-### Export MIDI
-
-In `导出 MIDI` / Export MIDI:
-
-| Button | Meaning |
-| --- | --- |
-| `下载 combined MIDI` | Download one MIDI file containing all tracks. |
-| `下载 5 个分轨 MIDI` | Download Drums, Bass, Cowbell, Lead, and Chord Stab separately. |
-| `复制生成摘要` | Copy the current generation settings. |
-
-Use combined MIDI for quick listening. Use stem MIDI when arranging seriously in FL Studio.
-
-### Build A Sample Kit
-
-Go to `Sample Kit 推荐` / Sample Kit Recommendations.
-
-| Button | Meaning |
-| --- | --- |
-| `刷新推荐` | Refresh browser-side recommendations only. |
-| `复制 kit 生成命令` | Copy the old command-line kit command as a fallback. |
-| `重新识别采样` | Rescan `sample/` and rebuild `output/sample_index.json`. |
-| `运行 Agent 工作流` | Run the full agent: scan, select kit, LLM review, auto-reselect, report. |
-| `复制工作流命令` | Copy the equivalent `phonk_workflow.py` command. |
-
-Recommended flow:
-
-1. Generate MIDI in the browser.
-2. Preview it.
-3. If the idea works, click `运行 Agent 工作流`.
-4. Wait around 30-60 seconds.
-5. Open the generated Session Report.
-6. Use `kit_revision_2/` in FL Studio first.
-
-### Output Files
-
-Each workflow run creates:
-
-```text
-output/sessions/<session-id>/
-├─ sample_index.json
-├─ sample_scan_report.html
-├─ llm_sample_review.json
-├─ auto_reselect_plan.json
-├─ phonk_agent_session_report.html
-├─ kit/
-│  ├─ manifest.json
-│  ├─ kit_selection_report.html
-│  └─ ...
-└─ kit_revision_2/
-   ├─ manifest.json
-   ├─ kit_selection_report.html
-   └─ ...
-```
-
-| File or folder | Purpose |
-| --- | --- |
-| `phonk_agent_session_report.html` | Main review report. Open this first. |
-| `kit/` | First algorithmic kit selection. |
-| `kit_revision_2/` | LLM-guided second-pass kit. Use this first in FL Studio. |
-| `llm_sample_review.json` | Raw LLM review. |
-| `auto_reselect_plan.json` | What was protected, temporarily banned, and replaced. |
-| `sample_scan_report.html` | Sample scanning/classification report. |
-
-### FL Studio Workflow
-
-1. Generate MIDI in the browser.
-2. Preview it.
-3. Download stem MIDI.
-4. Run the Agent workflow.
-5. Open the session report.
-6. Drag samples from `kit_revision_2/` into FL Studio.
-7. Test `kick + bass + cowbell` first.
-8. Add snare/clap, hats, lead, and FX after the core works.
-9. If a sample is clearly bad, add its source path to `output/sample_preferences.json` under `banned_paths`.
-
-### LLM Setup
-
-Create or edit `.env`:
-
-```bash
-PHONK_LLM_ENABLED=auto
-PHONK_LLM_PROVIDER=custom
-PHONK_LLM_BASE_URL=https://your-openai-compatible-provider/v1
-PHONK_LLM_API_KEY=your_api_key_here
-PHONK_LLM_MODEL=your_model_name
-PHONK_LLM_TEMPERATURE=0.2
-PHONK_LLM_TIMEOUT=60
-PHONK_LLM_MAX_TOKENS=1400
-```
-
-The provider must support OpenAI-compatible Chat Completions. The `.env` file is ignored by git.
-
-### Developer Notes
-
-Local architecture:
-
-```text
-phonk_midi_agent.html
-  -> browser MIDI generation, preview, export, and UI
-
-tools/phonk_agent_server.py
-  -> localhost bridge for the HTML page
-  -> GET  /api/status
-  -> POST /api/rescan
-  -> POST /api/workflow
-
-tools/phonk_workflow.py
-  -> graph-style agent workflow
-
-tools/sample_indexer.py
-  -> sample scanning, classification, scoring, and kit copying
-
-tools/audio_analyzer.py
-  -> lightweight WAV/AIFF feature extraction
-```
-
-Workflow nodes:
-
-| Node | Job |
-| --- | --- |
-| `interpret_brief` | Convert browser/user intent into normalized workflow state. |
-| `ensure_sample_index` | Scan `sample/` and write session-local index/report. |
-| `select_sample_kit` | Build the first kit from algorithmic scoring. |
-| `quality_review` | Flag low scores, key mismatch, missing waveform features, and missing roles. |
-| `llm_sample_review` | Ask the model whether the selected samples feel like one phonk kit. |
-| `auto_reselect_kit` | Turn weak sections into temporary bans and build `kit_revision_2/`. |
-| `write_session_report` | Generate the final HTML report. |
-
-Run the full API manually:
-
-```bash
-curl -X POST http://127.0.0.1:8765/api/workflow \
-  -H "Content-Type: application/json" \
-  -d '{
-    "brief": "dark drift phonk E minor 128 bpm hard kick cutting cowbell",
-    "preset": "dark_drift",
-    "key": "E",
-    "scale": "minor",
-    "bpm": 128,
-    "bars": 8,
-    "seed": "web-test",
-    "tags": "dark,dirty,drift,hard",
-    "session_id": "web_test"
-  }'
 ```
 
 ## Git 与本地文件

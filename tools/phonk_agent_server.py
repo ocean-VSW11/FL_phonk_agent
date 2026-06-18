@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local bridge server for the Phonk MIDI Agent HTML app.
+"""Local bridge server for the Phonk MIDI Kit Agent HTML app.
 
 The browser cannot execute local Python directly. This tiny stdlib server
 serves the HTML file and exposes localhost-only endpoints that run the sample
@@ -52,7 +52,7 @@ def run_command(args: list[str]) -> dict[str, object]:
 
 
 class Handler(SimpleHTTPRequestHandler):
-    server_version = "PhonkAgentServer/0.1"
+    server_version = "PhonkMidiKitAgentServer/0.1"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -175,7 +175,7 @@ def main() -> int:
     port = safe_int(sys.argv[1] if len(sys.argv) > 1 else None, 8765, 1024, 65535)
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/phonk_midi_agent.html"
-    print(f"Phonk Agent server: {url}")
+    print(f"Phonk MIDI Kit Agent server: {url}")
     print("Press Ctrl+C to stop.")
     try:
         webbrowser.open(url)
