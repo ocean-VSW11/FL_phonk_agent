@@ -396,6 +396,110 @@
       font-weight: 800;
     }
 
+    .arrangement-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .arrangement-toolbar p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .arrangement-overview {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .arrangement-stat {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      padding: 12px;
+      min-height: 78px;
+    }
+
+    .arrangement-stat b {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .arrangement-stat span {
+      display: block;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
+    .arrangement-timeline {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(120px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .arrange-block {
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: #fff;
+      padding: 10px;
+      min-width: 120px;
+    }
+
+    .arrange-block h3 {
+      margin: 0 0 4px;
+      font-size: 13px;
+    }
+
+    .bar-range {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .intensity {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 3px;
+      margin-top: 8px;
+    }
+
+    .intensity i {
+      display: block;
+      height: 6px;
+      border-radius: 999px;
+      background: #d8dee6;
+    }
+
+    .intensity i.on {
+      background: var(--accent);
+    }
+
+    .arrangement-board {
+      display: grid;
+      gap: 10px;
+    }
+
+    .arrangement-board details table {
+      margin-top: 10px;
+    }
+
+    .arrangement-board .section-intent {
+      margin: 0 0 10px;
+      color: var(--muted);
+    }
+
     details {
       padding: 0;
       overflow: hidden;
@@ -612,6 +716,18 @@
       .command-box {
         grid-template-columns: 1fr;
       }
+
+      .arrangement-overview {
+        grid-template-columns: 1fr;
+      }
+
+      .arrangement-toolbar {
+        align-items: stretch;
+      }
+
+      .arrangement-toolbar button {
+        width: 100%;
+      }
     }
   </style>
 </head>
@@ -625,6 +741,7 @@
       <a href="#preview">结构预览</a>
       <a href="#export">导出 MIDI</a>
       <a href="#samples">Sample Kit</a>
+      <a href="#arrangement">编排 Agent</a>
       <a href="#model">模型说明</a>
       <a href="#next">下一步</a>
     </nav>
@@ -648,7 +765,7 @@
         <div class="summary card">
           <div class="metric"><b>推荐动作</b><span>先生成 10 组 8 小节 MIDI，挑 1 组进 FL 微调</span></div>
           <div class="metric"><b>适合内容</b><span>cowbell hook、四拍 kick、bass groove、lead answer</span></div>
-          <div class="metric"><b>不做什么</b><span>不直接替你混音、不选择采样音色、不生成音频</span></div>
+          <div class="metric"><b>不做什么</b><span>不直接替你混音、不替你做最终审美、不生成音频</span></div>
           <div class="metric"><b>Sample Kit</b><span>现在可以按 MIDI 参数推荐并复制采样包生成命令</span></div>
         </div>
       </div>
@@ -839,6 +956,10 @@
           </div>
 
           <div class="card span-12">
+            <div class="section-title">
+              <h2>本地算法推荐</h2>
+              <p>根据当前参数和 sample_index.json 实时打分，适合快速试听方向。</p>
+            </div>
             <div class="sample-grid" id="sampleRecommendations"></div>
             <div class="command-box">
               <textarea id="kitCommand" readonly></textarea>
@@ -858,6 +979,54 @@
               直接打开 HTML 时只能复制命令；用本地服务打开时，可以点击运行工作流并生成 output/sessions/ 里的报告和 kit_revision_2。
             </div>
           </div>
+
+          <div class="card span-12">
+            <div class="section-title">
+              <h2>Agent / LLM 二次选样结果</h2>
+              <p>运行 Agent 工作流后，这里会展示 kit_revision_2/manifest.json 里的最终采样。</p>
+            </div>
+            <div class="pill-row" id="workflowKitTags"></div>
+            <div class="sample-grid" id="workflowKitRecommendations">
+              <div class="field-note">还没有 Agent 选样结果。点击上方“运行 Agent 工作流”后会自动展示。</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="arrangement">
+        <div class="section-title">
+          <h2>编排 Agent</h2>
+          <p>当 MIDI 和 kit 都有方向后，再让 Agent 根据当前素材给出完整歌曲段落建议。</p>
+        </div>
+        <div class="card">
+          <div class="arrangement-toolbar">
+            <p>不会影响 MIDI 和 kit 选择；它只读取当前 MIDI 摘要、kit 推荐和最近一次工作流结果。</p>
+            <div class="buttons">
+              <button class="primary" id="runArrangementAgentBtn">运行编排 Agent</button>
+              <button id="copyArrangementBtn">复制编排清单</button>
+            </div>
+          </div>
+          <div class="grid" style="margin-bottom:12px">
+            <div class="card span-4">
+              <label for="arrangementLength">结构倾向</label>
+              <select id="arrangementLength">
+                <option value="auto" selected>让 LLM 按素材决定</option>
+                <option value="short_video">短视频 / 40-56 小节</option>
+                <option value="standard">完整短歌 / 64-80 小节</option>
+                <option value="club">Club Edit / 88-112 小节</option>
+              </select>
+              <div class="field-note">只影响 LLM 编排 Agent；本地兜底仍是固定参考模板。</div>
+            </div>
+            <div class="card span-8">
+              <label for="arrangementBrief">编排备注</label>
+              <input id="arrangementBrief" type="text" value="我已经能做 build up 和高潮，请帮我设计 intro、break、第二段变化和 outro，不要套固定模板。">
+              <div class="field-note">写你的真实情况，比如“drop 已经完成”“想做 TikTok 版本”“不要太长 intro”。</div>
+            </div>
+          </div>
+          <div class="agent-status" id="arrangementStatus">
+            先完成 MIDI 草稿和 Sample Kit 推荐；制作到编排没思路时，再运行这里。
+          </div>
+          <div id="arrangementBoard" class="arrangement-board"></div>
         </div>
       </section>
 
@@ -953,6 +1122,7 @@
           </div>
         </div>
       </section>
+
     </main>
   </div>
 
@@ -981,7 +1151,13 @@
       composition: null,
       player: null,
       sampleIndex: [],
-      sampleSource: ""
+      sampleSource: "",
+      sampleRecommendations: null,
+      sampleRecommendationSource: "",
+      workflowManifest: [],
+      workflowManifestSource: "",
+      workflowResult: null,
+      arrangementText: ""
     };
 
     function hashString(input) {
@@ -1510,11 +1686,455 @@
       }
     }
 
+    function countTrackNotes(composition, trackName) {
+      const track = composition.tracks[trackName];
+      if (!track) return 0;
+      return track.events.filter(event => event.type === "note").length;
+    }
+
+    function arrangementCopyHint(params) {
+      if (params.bars === 16) return "当前 16 小节可以直接放在 Drop 17-32；复制一份做 Second Drop，再删改 cowbell/lead 形成变化。";
+      if (params.bars === 32) return "当前 32 小节建议拆成两个 16 小节：前半做 Drop，后半做 Second Drop，Intro/Break 只抽取其中 1-2 个轨道。";
+      return "当前 8 小节适合当作 Drop 核心 loop；在 FL Playlist 里复制两遍就是一个 16 小节 Drop。";
+    }
+
+    function arrangementSections(composition) {
+      const p = composition.params;
+      const highEnergy = p.energy >= 74;
+      const dark = p.darkness >= 68;
+      const busyCowbell = p.cowbellDensity >= 55;
+      const activeLead = p.leadDensity >= 32;
+      const leadCount = countTrackNotes(composition, "lead");
+      const chordCount = countTrackNotes(composition, "chords");
+      const introTexture = dark ? "低通 cowbell 或 chord stab，留出黑暗空间" : "轻一点的 cowbell 片段或空气感 stab";
+      const buildDrums = highEnergy ? "第 9-12 小节用 hat 推动，第 13-16 小节加 snare roll / clap roll，最后 1 拍停一下" : "第 9-12 小节只加 hat，第 13-16 小节再加 kick 预告，最后半小节留白";
+      const dropLead = activeLead || leadCount >= 8 ? "Lead 每 4 小节回应一次，和 cowbell 同时响时优先删 lead" : "Lead 只放在第 24、32 小节前做短 fill，不要抢 cowbell hook";
+      const chordAdvice = chordCount ? "Chord Stab 放在每 4 或 8 小节开头，音量低一点，只负责氛围" : "如果没有 chord 轨，可以用 atmosphere / pad sample 代替";
+      const cowbellAdvice = busyCowbell ? "Cowbell 是主角，Drop 保持完整；Second Drop 删掉 20%-30% 音符做变化" : "Cowbell 可以更清楚地放在每 2 小节首尾，空位给 lead 回答";
+
+      return [
+        {
+          title: "Intro",
+          bars: "1-8",
+          intensity: 1,
+          intent: "先给氛围和 key，不要把核心鼓和 bass 太早放完。",
+          tracks: [
+            ["Drums", "只放很轻的 hat、vinyl noise 或 clap 尾音；kick 最多在第 7-8 小节预告。"],
+            ["Bass", "先静音，或只在第 8 小节最后一拍放一个很短的 root 提醒。"],
+            ["Cowbell", introTexture + "；可以只放当前 MIDI 的前 2 个音。"],
+            ["Lead", "只留一个短回应句，最好放在第 6-8 小节。"],
+            ["Chord Stab", chordAdvice],
+            ["FX / Vocal", "放 atmosphere、riser 反向尾巴、短 vocal chop，让听众知道要进歌。"]
+          ]
+        },
+        {
+          title: "Build Up",
+          bars: "9-16",
+          intensity: 3,
+          intent: "把能量往 Drop 推，但最后半小节要制造空白。",
+          tracks: [
+            ["Drums", buildDrums],
+            ["Bass", "第 13-16 小节可以放 root pedal 或很短 bass hit，但低频不要满，Drop 才会更冲。"],
+            ["Cowbell", "逐渐打开滤波，先放 hook 的后半句，第 15-16 小节可以重复一个高音。"],
+            ["Lead", "用 1-2 个上行小句回答 cowbell，最后半小节删掉，给 Drop 留入口。"],
+            ["Chord Stab", "第 9、13 小节各放一次；最后一拍可以反向处理或切掉。"],
+            ["FX / Vocal", "riser 从第 13 小节开始，白噪声或 crash reverse 在第 16 小节收住。"]
+          ]
+        },
+        {
+          title: "Drop A",
+          bars: "17-32",
+          intensity: 5,
+          intent: "这里放完整 loop，是整首歌最应该站稳的部分。",
+          tracks: [
+            ["Drums", "Kick + snare/clap + hat 全部进入；第 24、32 小节前做短 drum fill。"],
+            ["Bass", "跟 kick 锁住，优先检查 root 是否和 cowbell 同调；不要每拍都滑，留出冲击。"],
+            ["Cowbell", cowbellAdvice],
+            ["Lead", dropLead],
+            ["Chord Stab", "每 4 小节点一下即可；如果 Drop 变浑，先关掉 chord。"],
+            ["FX / Vocal", "第 17 小节放 impact/crash，第 25 小节加一个小转场，别盖住 kick。"]
+          ]
+        },
+        {
+          title: "Break",
+          bars: "33-40",
+          intensity: 2,
+          intent: "突然抽掉低频，让耳朵休息，也让第二次 Drop 更有对比。",
+          tracks: [
+            ["Drums", "移除 kick 和大部分 snare，只留 hat 或 clap reverb tail。"],
+            ["Bass", "静音；如果太空，可以只放第 40 小节最后一拍 root。"],
+            ["Cowbell", "低通或切碎，只留 hook 的影子，不要完整播放。"],
+            ["Lead", "可以成为主角：放 1 条更完整的回答句或 pitch-down 版本。"],
+            ["Chord Stab", "比 Drop 多一点也可以，但要低音量，营造悬浮感。"],
+            ["FX / Vocal", "适合放 vocal chop、tape stop、downlifter，让段落明显转场。"]
+          ]
+        },
+        {
+          title: "Build Up 2",
+          bars: "41-48",
+          intensity: 4,
+          intent: "复制第一次 Build，但一定要有一个变化，不然会像重复粘贴。",
+          tracks: [
+            ["Drums", "比第一次 build 更密一点：加 snare roll、open hat 或短暂停顿。"],
+            ["Bass", "第 45-48 小节加更明显的 root 预告；最后一拍静音。"],
+            ["Cowbell", "可以换高八度、反向尾音，或只保留 hook 的前半句。"],
+            ["Lead", "如果第一次 build 用上行，这次换成短促重复音或下行。"],
+            ["Chord Stab", "第 41 小节留白，第 45 小节再进，制造第二次抬升。"],
+            ["FX / Vocal", "riser 更明显一点，Drop 前加 1 个 vocal shout / impact。"]
+          ]
+        },
+        {
+          title: "Drop B",
+          bars: "49-64",
+          intensity: 5,
+          intent: "第二次 Drop 要像同一首歌，但不能完全一样。",
+          tracks: [
+            ["Drums", "复制 Drop A，再改第 56、64 小节 fill；可以加 open hat 提升速度感。"],
+            ["Bass", "保留主 bass groove，只改 1-2 个经过音，别重写整条。"],
+            ["Cowbell", "保留 hook 主体，删一点空位给 lead 或 vocal。"],
+            ["Lead", "把 Drop A 的 lead 位置错后半拍或换八度，制造新鲜感。"],
+            ["Chord Stab", "如果 Drop A 有 chord，Drop B 可以少一点；如果 Drop A 没有，这里加一点。"],
+            ["FX / Vocal", "第 49 小节 impact，第 57 小节小转场，第 64 小节准备收尾。"]
+          ]
+        },
+        {
+          title: "Outro",
+          bars: "65-72",
+          intensity: 1,
+          intent: "让 DJ 或听众自然离开，不要突然把歌砍断。",
+          tracks: [
+            ["Drums", "先删 snare/clap，再删 kick，只留 hat 或噪声尾巴。"],
+            ["Bass", "第 65-68 小节保留，69 后逐渐静音。"],
+            ["Cowbell", "只留 hook 的前半句，滤波慢慢关掉。"],
+            ["Lead", "保留最后一个回应句，最后一音可以拉长或加 reverb。"],
+            ["Chord Stab", "最后一次 stab 放在 65 或 69 小节，之后让尾音消失。"],
+            ["FX / Vocal", "downlifter、vinyl stop、room tail；结尾不要再加新旋律。"]
+          ]
+        }
+      ];
+    }
+
+    function compactKitRecommendations(params) {
+      const tags = kitTags(params);
+      const recommendationState = state.sampleRecommendations || recommendSamples(params);
+      const recommendations = recommendationState.recommendations || {};
+      return desiredKitSections().map(section => ({
+        id: section.id,
+        title: section.title,
+        items: (recommendations[section.id] || []).slice(0, 3).map(item => {
+          const record = item.record;
+          return {
+            filename: record.filename,
+            role: record.role,
+            key: record.key || "",
+            bpm: record.bpm || "",
+            tags: record.tags || [],
+            score: Number(Number(item.score || 0).toFixed(1)),
+            why: Array.isArray(item.why) ? item.why.slice(0, 4) : [],
+            path: relativeSamplePath(record.path)
+          };
+        })
+      }));
+    }
+
+    function midiSummary(composition) {
+      return {
+        total_notes: composition.summary.total,
+        tracks: composition.summary.rows.map(row => ({
+          name: row.name,
+          notes: row.notes,
+          channel: row.channel
+        }))
+      };
+    }
+
+    function makeArrangementPayload(composition) {
+      const params = composition.params;
+      const lengthEl = document.getElementById("arrangementLength");
+      const briefEl = document.getElementById("arrangementBrief");
+      return {
+        params,
+        midi: midiSummary(composition),
+        arrangement_request: {
+          target_length: lengthEl ? lengthEl.value : "auto",
+          creator_note: briefEl ? briefEl.value.trim() : "",
+          avoid_fixed_template: true,
+          prefer_material_specific_plan: true
+        },
+        kit_recommendations: compactKitRecommendations(params),
+        workflow_result: state.workflowResult ? {
+          session_id: state.workflowResult.session_id,
+          report: state.workflowResult.report,
+          revision_kit: state.workflowResult.revision_kit,
+          llm_review: state.workflowResult.llm_review,
+          auto_reselect_plan: state.workflowResult.auto_reselect_plan
+        } : null
+      };
+    }
+
+    function normalizeAgentSections(agentResult, fallbackSections) {
+      const plan = Array.isArray(agentResult && agentResult.section_plan) ? agentResult.section_plan : [];
+      if (!plan.length) return fallbackSections;
+      return plan.map((section, index) => {
+        const tracks = section.tracks && typeof section.tracks === "object"
+          ? Object.entries(section.tracks)
+          : [];
+        return {
+          title: section.section || section.title || `Section ${index + 1}`,
+          bars: section.bars || "",
+          intensity: Math.min(5, Math.max(1, Math.round(section.intensity || fallbackSections[index]?.intensity || 3))),
+          intent: section.intent || "",
+          tracks: tracks.length ? tracks : (fallbackSections[index]?.tracks || [])
+        };
+      });
+    }
+
+    function hasAgentSectionPlan(agentResult) {
+      return Array.isArray(agentResult && agentResult.section_plan) && agentResult.section_plan.length > 0;
+    }
+
+    function setArrangementStatus(message, cls = "") {
+      const status = document.getElementById("arrangementStatus");
+      if (!status) return;
+      status.innerHTML = `<div class="${cls}">${message}</div>`;
+    }
+
+    function workflowContextText(contextUsed) {
+      if (!contextUsed || typeof contextUsed !== "object" || !Object.keys(contextUsed).length) {
+        return "";
+      }
+      const labels = [
+        ["revision_kit_manifest", "Revision Kit manifest"],
+        ["llm_review", "LLM review"],
+        ["auto_reselect_plan", "二次选样计划"],
+        ["session_report", "Session 报告"],
+        ["kit_manifest", "初版 Kit manifest"]
+      ];
+      const read = labels.filter(([key]) => contextUsed[key]).map(([, label]) => label);
+      if (!read.length) return "未读取到 workflow 文件，只使用当前网页 MIDI 和 kit 推荐。";
+      return `已读取：${read.join(" / ")}`;
+    }
+
+    function resetArrangementAgent() {
+      state.arrangementText = "";
+      const board = document.getElementById("arrangementBoard");
+      if (board) board.innerHTML = "";
+      setArrangementStatus("MIDI 或参数已更新。选好 MIDI 和 kit 后，点击“运行编排 Agent”生成段落建议。");
+    }
+
+    function renderArrangement(composition, agentResult = null) {
+      const board = document.getElementById("arrangementBoard");
+      if (!board) return;
+      const p = composition.params;
+      const fallbackSections = arrangementSections(composition);
+      const llmHasPlan = hasAgentSectionPlan(agentResult);
+      const sections = normalizeAgentSections(agentResult, fallbackSections);
+      const sourceSummary = llmHasPlan ? agentResult.source_summary || "LLM 根据当前素材生成。" : "本地固定模板兜底：仅根据 MIDI 参数和轨道数量生成，不代表 LLM 创作。";
+      const songForm = llmHasPlan ? agentResult.song_form || "LLM 自定结构。" : "固定 72 小节参考模板；仅作无 LLM 时的临时参考。";
+      board.innerHTML = "";
+
+      const overview = document.createElement("div");
+      overview.className = "arrangement-overview";
+      const stats = [
+        ["建议全曲", songForm],
+        ["核心素材", arrangementCopyHint(p)],
+        ["Agent 输入", sourceSummary],
+        ["新手原则", "加法做 build，减法做 break，Drop 只改 20%"]
+      ];
+      for (const [label, value] of stats) {
+        const item = document.createElement("div");
+        item.className = "arrangement-stat";
+        const b = document.createElement("b");
+        b.textContent = label;
+        const span = document.createElement("span");
+        span.textContent = value;
+        item.append(b, span);
+        overview.appendChild(item);
+      }
+
+      const timeline = document.createElement("div");
+      timeline.className = "arrangement-timeline";
+      for (const section of sections) {
+        const block = document.createElement("div");
+        block.className = "arrange-block";
+        const title = document.createElement("h3");
+        title.textContent = section.title;
+        const bars = document.createElement("div");
+        bars.className = "bar-range";
+        bars.textContent = section.bars;
+        const intensity = document.createElement("div");
+        intensity.className = "intensity";
+        for (let i = 1; i <= 5; i++) {
+          const dot = document.createElement("i");
+          if (i <= section.intensity) dot.className = "on";
+          intensity.appendChild(dot);
+        }
+        block.append(title, bars, intensity);
+        timeline.appendChild(block);
+      }
+
+      board.append(overview, timeline);
+
+      if (!llmHasPlan) {
+        const notice = document.createElement("div");
+        notice.className = "agent-status";
+        notice.innerHTML = "<div class=\"warn\">当前展示的是本地固定模板兜底。要得到不重复的创作者式编排，请启动本地服务并确认 .env 里的 LLM 可用。</div>";
+        board.appendChild(notice);
+      }
+
+      if (llmHasPlan && (agentResult.creative_rationale || Array.isArray(agentResult.assumptions))) {
+        const details = document.createElement("details");
+        details.open = true;
+        const summary = document.createElement("summary");
+        summary.textContent = "LLM 编排理由";
+        const content = document.createElement("div");
+        if (agentResult.creative_rationale) {
+          const p = document.createElement("p");
+          p.className = "section-intent";
+          p.textContent = agentResult.creative_rationale;
+          content.appendChild(p);
+        }
+        if (Array.isArray(agentResult.assumptions) && agentResult.assumptions.length) {
+          const ul = document.createElement("ul");
+          for (const item of agentResult.assumptions) {
+            const li = document.createElement("li");
+            li.textContent = item;
+            ul.appendChild(li);
+          }
+          content.appendChild(ul);
+        }
+        details.append(summary, content);
+        board.appendChild(details);
+      }
+
+      for (const [index, section] of sections.entries()) {
+        const details = document.createElement("details");
+        if (index <= 2) details.open = true;
+        const summary = document.createElement("summary");
+        summary.textContent = `${section.title} / ${section.bars}`;
+        const content = document.createElement("div");
+        const intent = document.createElement("p");
+        intent.className = "section-intent";
+        intent.textContent = section.intent;
+
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        thead.innerHTML = "<tr><th>轨道</th><th>编排动作</th></tr>";
+        const tbody = document.createElement("tbody");
+        for (const [track, action] of section.tracks) {
+          const tr = document.createElement("tr");
+          const trackCell = document.createElement("td");
+          trackCell.textContent = track;
+          const actionCell = document.createElement("td");
+          actionCell.textContent = action;
+          tr.append(trackCell, actionCell);
+          tbody.appendChild(tr);
+        }
+        table.append(thead, tbody);
+        content.append(intent, table);
+        details.append(summary, content);
+        board.appendChild(details);
+      }
+
+      if (Array.isArray(agentResult?.workflow_tips) && agentResult.workflow_tips.length) {
+        const details = document.createElement("details");
+        details.open = true;
+        const summary = document.createElement("summary");
+        summary.textContent = "FL 操作建议";
+        const content = document.createElement("div");
+        const ul = document.createElement("ul");
+        for (const item of agentResult.workflow_tips) {
+          const li = document.createElement("li");
+          li.textContent = item;
+          ul.appendChild(li);
+        }
+        content.appendChild(ul);
+        details.append(summary, content);
+        board.appendChild(details);
+      }
+
+      if (Array.isArray(agentResult?.variation_ideas) && agentResult.variation_ideas.length) {
+        const details = document.createElement("details");
+        details.open = true;
+        const summary = document.createElement("summary");
+        summary.textContent = "可选变体";
+        const content = document.createElement("div");
+        const ul = document.createElement("ul");
+        for (const item of agentResult.variation_ideas) {
+          const li = document.createElement("li");
+          li.textContent = item;
+          ul.appendChild(li);
+        }
+        content.appendChild(ul);
+        details.append(summary, content);
+        board.appendChild(details);
+      }
+
+      if (Array.isArray(agentResult?.risks) && agentResult.risks.length) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "需要用耳朵确认的风险";
+        const content = document.createElement("div");
+        const ul = document.createElement("ul");
+        for (const item of agentResult.risks) {
+          const li = document.createElement("li");
+          li.textContent = item;
+          ul.appendChild(li);
+        }
+        content.appendChild(ul);
+        details.append(summary, content);
+        board.appendChild(details);
+      }
+
+      state.arrangementText = arrangementText(composition, sections, agentResult, llmHasPlan);
+    }
+
+    function arrangementText(composition, sections = arrangementSections(composition), agentResult = null, llmHasPlan = hasAgentSectionPlan(agentResult)) {
+      const p = composition.params;
+      const lines = [
+        `Phonk arrangement plan: ${p.preset}, ${p.key} ${p.scale}, ${p.bpm} BPM, seed ${p.seed}`,
+        `Core loop: ${arrangementCopyHint(p)}`,
+        llmHasPlan && agentResult?.source_summary ? `Agent source: ${agentResult.source_summary}` : "Agent source: local fixed fallback template",
+        ""
+      ];
+      if (llmHasPlan && agentResult?.creative_rationale) {
+        lines.push(`Creative rationale: ${agentResult.creative_rationale}`, "");
+      }
+      for (const section of sections) {
+        lines.push(`${section.title} / ${section.bars}: ${section.intent}`);
+        for (const [track, action] of section.tracks) {
+          lines.push(`- ${track}: ${action}`);
+        }
+        lines.push("");
+      }
+      if (Array.isArray(agentResult?.workflow_tips) && agentResult.workflow_tips.length) {
+        lines.push("FL workflow tips:");
+        for (const item of agentResult.workflow_tips) lines.push(`- ${item}`);
+        lines.push("");
+      }
+      if (Array.isArray(agentResult?.variation_ideas) && agentResult.variation_ideas.length) {
+        lines.push("Variation ideas:");
+        for (const item of agentResult.variation_ideas) lines.push(`- ${item}`);
+        lines.push("");
+      }
+      if (Array.isArray(agentResult?.risks) && agentResult.risks.length) {
+        lines.push("Risks to check by ear:");
+        for (const item of agentResult.risks) lines.push(`- ${item}`);
+        lines.push("");
+      }
+      return lines.join("\n");
+    }
+
     function generateAndRender() {
       const composition = generateComposition(getParams());
       state.composition = composition;
       renderRoll(composition);
       renderDiagnostics(composition);
+      resetArrangementAgent();
+      state.workflowResult = null;
+      state.workflowManifest = [];
+      state.workflowManifestSource = "";
+      renderWorkflowKitManifest();
       renderSampleRecommendations();
       showToast("已生成一组 MIDI 草稿");
       return composition;
@@ -1667,7 +2287,31 @@
           .sort((a, b) => b.score - a.score)
           .slice(0, section.count);
       }
-      return { tags, recommendations };
+      return { tags, recommendations, source: state.sampleSource || "browser_fallback", total: state.sampleIndex.length };
+    }
+
+    async function fetchBackendRecommendations(params, tags) {
+      const response = await fetch(`${localApiBase()}/api/recommend`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          preset: params.preset,
+          key: params.key,
+          bpm: params.bpm,
+          seed: params.seed,
+          tags
+        })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        throw new Error(result.error || `HTTP ${response.status}`);
+      }
+      return {
+        tags: Array.isArray(result.tags) ? result.tags : tags,
+        recommendations: result.recommendations || {},
+        source: result.source || "python_sample_indexer",
+        total: result.total || 0
+      };
     }
 
     function relativeSamplePath(path) {
@@ -1679,25 +2323,40 @@
       return normalized;
     }
 
-    function renderSampleRecommendations() {
+    async function renderSampleRecommendations() {
       const container = document.getElementById("sampleRecommendations");
       const tagBox = document.getElementById("sampleTags");
       const commandBox = document.getElementById("kitCommand");
       if (!container || !tagBox || !commandBox) return;
       const params = getParams();
+      const fallbackTags = kitTags(params);
       tagBox.innerHTML = "";
       container.innerHTML = "";
+      commandBox.value = makeKitCommand(params, fallbackTags);
 
-      if (!state.sampleIndex.length) {
-        container.innerHTML = "<div class=\"field-note\">还没有加载采样索引。请先运行 sample_indexer.py，或在上方选择 output/sample_index.json。</div>";
-        commandBox.value = makeKitCommand(params, kitTags(params));
-        for (const tag of kitTags(params)) addTagPill(tagBox, tag);
-        return;
+      try {
+        container.innerHTML = "<div class=\"field-note\">正在向本地 Python Agent 请求统一推荐。</div>";
+        state.sampleRecommendations = await fetchBackendRecommendations(params, fallbackTags);
+        state.sampleRecommendationSource = state.sampleRecommendations.source;
+      } catch (error) {
+        state.sampleRecommendations = null;
+        state.sampleRecommendationSource = "";
       }
 
-      const { tags, recommendations } = recommendSamples(params);
-      addTagPill(tagBox, `${state.sampleIndex.length} samples`, "ok");
-      addTagPill(tagBox, state.sampleSource || "sample_index.json", "warn");
+      if (!state.sampleIndex.length) {
+        if (!state.sampleRecommendations) {
+          container.innerHTML = "<div class=\"field-note\">还没有加载采样索引，也没有连接到本地 Python Agent。请先运行 sample_indexer.py，或启动 python3 ./tools/phonk_agent_server.py。</div>";
+          for (const tag of fallbackTags) addTagPill(tagBox, tag);
+          return;
+        }
+      }
+
+      const recommendationState = state.sampleRecommendations || recommendSamples(params);
+      const { tags, recommendations } = recommendationState;
+      container.innerHTML = "";
+      addTagPill(tagBox, `${recommendationState.total || state.sampleIndex.length} samples`, "ok");
+      addTagPill(tagBox, state.sampleRecommendations ? "Python Agent 统一推荐" : "浏览器兜底推荐", state.sampleRecommendations ? "ok" : "warn");
+      addTagPill(tagBox, recommendationState.source || state.sampleSource || "sample_index.json", "warn");
       for (const tag of tags) addTagPill(tagBox, tag);
 
       for (const section of desiredKitSections()) {
@@ -1734,13 +2393,106 @@
           const path = document.createElement("div");
           path.className = "field-note";
           path.textContent = relativeSamplePath(record.path || "");
-          li.append(name, meta, path);
+          const why = document.createElement("div");
+          why.className = "field-note";
+          why.textContent = Array.isArray(item.why) && item.why.length ? item.why.slice(0, 3).join(" / ") : "";
+          li.append(name, meta, why, path);
           list.appendChild(li);
         }
         card.append(title, list);
         container.appendChild(card);
       }
       commandBox.value = makeKitCommand(params, tags);
+    }
+
+    function kitSectionTitle(sectionId) {
+      const titles = {
+        kick: "Kick",
+        snare_clap: "Snare / Clap",
+        hat: "Hat",
+        cowbell: "Cowbell",
+        bass: "Bass",
+        lead_synth: "Lead / Synth",
+        fx: "FX",
+        loops_optional: "Loops Optional",
+        vocal_optional: "Vocal Optional"
+      };
+      return titles[sectionId] || sectionId.replace(/_/g, " ");
+    }
+
+    function renderWorkflowKitManifest() {
+      const container = document.getElementById("workflowKitRecommendations");
+      const tagBox = document.getElementById("workflowKitTags");
+      if (!container || !tagBox) return;
+      container.innerHTML = "";
+      tagBox.innerHTML = "";
+
+      if (!state.workflowManifest.length) {
+        container.innerHTML = "<div class=\"field-note\">还没有 Agent 选样结果。点击上方“运行 Agent 工作流”后会自动展示。</div>";
+        return;
+      }
+
+      addTagPill(tagBox, `${state.workflowManifest.length} files`, "ok");
+      addTagPill(tagBox, state.workflowManifestSource || "kit_revision_2/manifest.json", "warn");
+
+      const grouped = new Map();
+      for (const item of state.workflowManifest) {
+        const section = item.section || "other";
+        if (!grouped.has(section)) grouped.set(section, []);
+        grouped.get(section).push(item);
+      }
+
+      for (const [section, items] of grouped.entries()) {
+        const card = document.createElement("article");
+        card.className = "sample-card";
+        const title = document.createElement("h3");
+        title.textContent = kitSectionTitle(section);
+        const list = document.createElement("ol");
+        for (const item of items) {
+          const li = document.createElement("li");
+          const source = item.source || item.target || "";
+          const target = item.target || "";
+          const name = document.createElement("div");
+          name.className = "sample-name";
+          name.textContent = target ? target.split(/[\\/]/).pop() : source.split(/[\\/]/).pop();
+          const meta = document.createElement("div");
+          meta.className = "sample-meta";
+          const pieces = [
+            item.role || "",
+            item.key ? `key ${item.key}` : "",
+            item.bpm ? `${item.bpm} BPM` : "",
+            item.confidence ? `conf ${item.confidence}` : "",
+            item.score ? `score ${item.score}` : ""
+          ].filter(Boolean);
+          meta.textContent = pieces.join(" / ");
+          const why = document.createElement("div");
+          why.className = "field-note";
+          const reasons = Array.isArray(item.why) ? item.why.slice(0, 4).join(" / ") : "";
+          why.textContent = reasons || relativeSamplePath(source);
+          const path = document.createElement("div");
+          path.className = "field-note";
+          path.textContent = relativeSamplePath(target || source);
+          li.append(name, meta, why, path);
+          list.appendChild(li);
+        }
+        card.append(title, list);
+        container.appendChild(card);
+      }
+    }
+
+    async function loadWorkflowKitManifest(result) {
+      state.workflowManifest = [];
+      state.workflowManifestSource = "";
+      renderWorkflowKitManifest();
+      if (!result || !result.revision_kit) return;
+      const manifestPath = `${result.revision_kit}/manifest.json`;
+      const url = browserPath(manifestPath);
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(`manifest HTTP ${response.status}`);
+      const manifest = await response.json();
+      state.workflowManifest = Array.isArray(manifest) ? manifest : [];
+      state.workflowManifestSource = manifestPath;
+      renderWorkflowKitManifest();
     }
 
     function addTagPill(container, text, cls = "") {
@@ -1893,6 +2645,9 @@
       const payload = makeWorkflowPayload(getParams());
       setWorkflowStatus("Agent 工作流运行中：扫描采样、选择 kit、调用 LLM、二次选样。这个过程可能需要 30-60 秒。");
       renderWorkflowLinks({});
+      state.workflowManifest = [];
+      state.workflowManifestSource = "";
+      renderWorkflowKitManifest();
       try {
         const response = await fetch(`${localApiBase()}/api/workflow`, {
           method: "POST",
@@ -1904,12 +2659,61 @@
           const details = [result.error, result.stderr, result.stdout].filter(Boolean).join("\n").slice(0, 1200);
           throw new Error(details || `HTTP ${response.status}`);
         }
+        state.workflowResult = result;
         setWorkflowStatus(`完成：${result.session_id}<br>Revision Kit：${result.revision_kit}<br><span class="field-note">优先打开 Session 报告看 LLM 判断和二次选样变化。</span>`, "ok");
         renderWorkflowLinks(result);
+        try {
+          await loadWorkflowKitManifest(result);
+        } catch (manifestError) {
+          const container = document.getElementById("workflowKitRecommendations");
+          if (container) container.innerHTML = `<div class="field-note">Agent 工作流已完成，但自动展示 revision manifest 失败：${String(manifestError.message || manifestError)}。可以打开 Revision Kit 报告查看。</div>`;
+        }
         showToast("Agent 工作流完成");
       } catch (error) {
         setWorkflowStatus(`运行失败：${String(error.message || error)}<br><span class="field-note">确认已启动：python3 ./tools/phonk_agent_server.py</span>`, "warn");
         showToast("工作流运行失败");
+      }
+    }
+
+    async function runArrangementAgent() {
+      const composition = ensureComposition();
+      const payload = makeArrangementPayload(composition);
+      const fallback = () => {
+        renderArrangement(composition);
+        setArrangementStatus("当前使用本地固定模板兜底，不是 LLM 创作。启动本地服务并配置 LLM 后，才能生成更灵活的编排建议。", "warn");
+        showToast("编排建议已生成");
+      };
+
+      setArrangementStatus("编排 Agent 正在读取当前 MIDI、kit 推荐和 workflow 结果。");
+      try {
+        const response = await fetch(`${localApiBase()}/api/arrangement`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+          fallback();
+          if (result.reason || result.error) {
+            const contextText = workflowContextText(result.context_used);
+            setArrangementStatus(`已使用本地编排 Agent。LLM 未启用：${result.reason || result.error}${contextText ? `<br><span class="field-note">${contextText}</span>` : ""}`, "warn");
+          }
+          return;
+        }
+        renderArrangement(composition, result);
+        const contextText = workflowContextText(result.context_used);
+        const savedLinks = result.saved && result.saved.arrangement_html
+          ? `<br><span class="field-note">已保存编排：<a href="${browserPath(result.saved.arrangement_html)}" target="_blank">Arrangement HTML</a>${result.saved.arrangement_json ? ` / <a href="${browserPath(result.saved.arrangement_json)}" target="_blank">JSON</a>` : ""}</span>`
+          : "";
+        if (hasAgentSectionPlan(result)) {
+          setArrangementStatus(`LLM 编排 Agent 完成：${result.provider || "provider"} / ${result.model || "model"}。${contextText ? `<br><span class="field-note">${contextText}</span>` : ""}${savedLinks}`, "ok");
+          showToast("LLM 编排建议已生成");
+        } else {
+          setArrangementStatus(`LLM 已响应，但没有返回有效 section_plan，当前展示本地固定模板兜底。${contextText ? `<br><span class="field-note">${contextText}</span>` : ""}${savedLinks}`, "warn");
+          showToast("已显示本地兜底模板");
+        }
+      } catch (error) {
+        fallback();
       }
     }
 
@@ -1930,16 +2734,26 @@
 
     async function loadSampleIndexFromUrl() {
       const status = document.getElementById("sampleIndexStatus");
-      try {
-        const response = await fetch("output/sample_index.json", { cache: "no-store" });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const payload = await response.json();
-        setSampleIndex(payload.records || [], "output/sample_index.json");
-        status.textContent = "已自动加载 output/sample_index.json。";
-      } catch (error) {
-        status.textContent = "自动读取被浏览器拦截或文件不存在。可以手动选择 output/sample_index.json。";
-        renderSampleRecommendations();
+      const candidates = [
+        "output/sample_index.json",
+        `${localApiBase()}/output/sample_index.json`
+      ];
+      const tried = [];
+      for (const url of [...new Set(candidates)]) {
+        try {
+          tried.push(url);
+          const response = await fetch(url, { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          setSampleIndex(payload.records || [], url.includes("://") ? "local Agent / output/sample_index.json" : "output/sample_index.json");
+          status.textContent = `已自动加载 ${state.sampleIndex.length} 条采样索引。`;
+          return;
+        } catch (error) {
+          // Try the next source. Direct file:// opens often block fetch().
+        }
       }
+      status.textContent = `自动读取失败。已尝试：${tried.join("、")}。可以手动选择 output/sample_index.json。`;
+      renderSampleRecommendations();
     }
 
     function setSampleIndex(records, source) {
@@ -2080,6 +2894,8 @@
       }
     });
     document.getElementById("copySummaryBtn").addEventListener("click", () => copyText(summaryText(ensureComposition())));
+    document.getElementById("runArrangementAgentBtn").addEventListener("click", runArrangementAgent);
+    document.getElementById("copyArrangementBtn").addEventListener("click", () => copyText(state.arrangementText || arrangementText(ensureComposition())));
     document.getElementById("copyPromptBtn").addEventListener("click", () => copyText(document.getElementById("promptBox").value));
     document.getElementById("sampleIndexFile").addEventListener("change", event => loadSampleIndexFromFile(event.target.files[0]));
     document.getElementById("refreshSamplesBtn").addEventListener("click", renderSampleRecommendations);

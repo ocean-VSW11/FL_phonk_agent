@@ -632,16 +632,6 @@ def build_reselect_plan(state: PhonkWorkflowState) -> dict[str, Any]:
     llm_review = state.get("llm_review", {})
     manifest = state.get("manifest", [])
     status = str(llm_review.get("status", "")).lower()
-    if status in {"", "ok", "good", "passed", "skipped", "error"}:
-        return {
-            "status": "skipped",
-            "reason": f"LLM status does not require reselect: {status or 'empty'}",
-            "weak_sections": [],
-            "protected_sources": [],
-            "banned_sources": [],
-            "changed_sections": {},
-        }
-
     weak_sections = extract_section_names(llm_review.get("weak_sections", []))
     weak_sections.update(extract_section_names(llm_review.get("replace_candidates", [])))
     protected_filenames = collect_protected_filenames(llm_review)
@@ -673,6 +663,16 @@ def build_reselect_plan(state: PhonkWorkflowState) -> dict[str, Any]:
             banned_sources.add(source)
 
     banned_sources.difference_update(protected_sources)
+    if not banned_sources and status in {"", "ok", "good", "passed", "skipped", "error"}:
+        return {
+            "status": "skipped",
+            "reason": f"LLM did not provide mappable replacement sources: {status or 'empty'}",
+            "weak_sections": sorted(weak_sections),
+            "protected_sources": sorted(protected_sources),
+            "banned_sources": [],
+            "changed_sections": {},
+        }
+
     return {
         "status": "ready" if banned_sources else "skipped",
         "reason": "LLM requested replacements; weak sections were converted into temporary bans." if banned_sources else "No concrete sources could be mapped from LLM review.",

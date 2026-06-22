@@ -863,14 +863,76 @@ def audio_fit_score(record: SampleRecord) -> tuple[float, list[str]]:
     return score, notes
 
 
-def choose(records: list[SampleRecord], roles: list[str], count: int, desired_key: str | None, desired_bpm: int | None, desired_tags: set[str], preferences: dict | None = None) -> list[SampleRecord]:
+def weighted_pick(items: list[tuple[SampleRecord, float]], rng: random.Random) -> SampleRecord:
+    if not items:
+        raise ValueError("Cannot pick from an empty candidate list.")
+    floor = min(score for _, score in items)
+    weights = [max(0.05, score - floor + 0.35) ** 1.8 for _, score in items]
+    total = sum(weights)
+    marker = rng.random() * total
+    running = 0.0
+    for (record, _), weight in zip(items, weights):
+        running += weight
+        if running >= marker:
+            return record
+    return items[-1][0]
+
+
+def diversity_penalty(record: SampleRecord, selected: list[SampleRecord]) -> float:
+    penalty = 0.0
+    record_stem = Path(record.filename).stem.lower()
+    record_prefix = re.split(r"[_\-\s]+", record_stem)[0]
+    for existing in selected:
+        if existing.pack == record.pack:
+            penalty += 0.45
+        if existing.role == record.role:
+            penalty += 0.2
+        existing_prefix = re.split(r"[_\-\s]+", Path(existing.filename).stem.lower())[0]
+        if record_prefix and record_prefix == existing_prefix:
+            penalty += 0.35
+    return penalty
+
+
+def choose(
+    records: list[SampleRecord],
+    roles: list[str],
+    count: int,
+    desired_key: str | None,
+    desired_bpm: int | None,
+    desired_tags: set[str],
+    preferences: dict | None = None,
+    rng: random.Random | None = None,
+) -> list[SampleRecord]:
     pool = [record for record in records if record.role in roles]
-    ranked = sorted(pool, key=lambda record: score_for_kit(record, desired_key, desired_bpm, desired_tags, preferences), reverse=True)
-    return ranked[:count]
+    scored = sorted(
+        ((record, score_for_kit(record, desired_key, desired_bpm, desired_tags, preferences)) for record in pool),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    if not rng:
+        return [record for record, _ in scored[:count]]
+
+    selected: list[SampleRecord] = []
+    remaining = scored[:]
+    while remaining and len(selected) < count:
+        best_score = remaining[0][1]
+        pool_size = min(len(remaining), max(count * 5, count + 8))
+        quality_pool = [
+            (record, score)
+            for record, score in remaining[:pool_size]
+            if score >= best_score - 4.5
+        ] or remaining[: max(1, min(pool_size, count))]
+        adjusted = [
+            (record, score - diversity_penalty(record, selected))
+            for record, score in quality_pool
+        ]
+        picked = weighted_pick(adjusted, rng)
+        selected.append(picked)
+        remaining = [(record, score) for record, score in remaining if record.path != picked.path]
+    return selected
 
 
 def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | None, desired_bpm: int | None, tags: set[str], seed: str, preferences: dict | None = None) -> list[dict[str, str]]:
-    random.seed(seed)
     kit_plan = [
         ("kick", ["kick"], 3),
         ("snare_clap", ["snare", "clap"], 4),
@@ -884,7 +946,7 @@ def make_kit(records: list[SampleRecord], output_dir: Path, desired_key: str | N
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest = []
     for folder, roles, count in kit_plan:
-        selected = choose(records, roles, count, desired_key, desired_bpm, tags, preferences)
+        selected = choose(records, roles, count, desired_key, desired_bpm, tags, preferences, random.Random(f"{seed}:{folder}"))
         target_folder = output_dir / folder
         target_folder.mkdir(exist_ok=True)
         for index, record in enumerate(selected, start=1):
