@@ -18,6 +18,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
+from project_config import sample_root
+
 from audio_analyzer import AudioMeta, audio_fingerprint, audio_meta_from_dict, read_audio_meta, set_analysis_seconds
 
 
@@ -1027,7 +1029,7 @@ def render_kit_report(manifest: list[dict[str, object]], output_path: Path) -> N
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Scan and classify local sample packs.")
-    parser.add_argument("--root", type=Path, default=Path("sample"), help="Sample root directory")
+    parser.add_argument("--root", type=Path, default=sample_root(), help="Sample root directory (defaults to PHONK_SAMPLE_ROOT or ./sample)")
     parser.add_argument("--json", type=Path, default=Path("output/sample_index.json"), help="Output JSON index")
     parser.add_argument("--html", type=Path, default=Path("output/sample_scan_report.html"), help="Output HTML report")
     parser.add_argument("--cache", type=Path, default=Path("output/audio_feature_cache.json"), help="Audio feature cache")

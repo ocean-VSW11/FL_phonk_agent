@@ -30,6 +30,7 @@ from sample_indexer import (
     set_analysis_seconds,
     write_json,
 )
+from project_config import sample_root
 
 
 DEFAULT_TAGS = {"dark", "dirty", "drift"}
@@ -1172,7 +1173,7 @@ def run_langgraph(initial: PhonkWorkflowState) -> PhonkWorkflowState:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run a LangGraph-style phonk sample-kit workflow.")
     parser.add_argument("--brief", default="dark dirty drift phonk E minor 128 bpm", help="Natural-language production goal")
-    parser.add_argument("--root", default="sample", help="Sample root directory")
+    parser.add_argument("--root", default=str(sample_root()), help="Sample root directory (defaults to PHONK_SAMPLE_ROOT or ./sample)")
     parser.add_argument("--out", default="output/sessions", help="Output sessions directory")
     parser.add_argument("--session-id", help="Optional stable session id")
     parser.add_argument("--key", help="Preferred key, e.g. E or F#")

@@ -19,8 +19,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from project_config import sample_root
+
 
 ROOT = Path(__file__).resolve().parents[1]
+SAMPLE_ROOT = sample_root()
 MAX_JSON_BYTES = 5_000_000
 MAX_REPORT_EXCERPT = 2400
 
@@ -39,13 +42,13 @@ def safe_int(value: object, default: int, low: int, high: int) -> int:
     return max(low, min(high, number))
 
 
-def run_command(args: list[str]) -> dict[str, object]:
+def run_command(args: list[str], timeout: int = 240) -> dict[str, object]:
     completed = subprocess.run(
         args,
         cwd=ROOT,
         text=True,
         capture_output=True,
-        timeout=240,
+        timeout=timeout,
         check=False,
     )
     return {
@@ -397,7 +400,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "--brief",
                 brief,
                 "--root",
-                "./sample",
+                str(SAMPLE_ROOT),
                 "--out",
                 "./output/sessions",
                 "--session-id",
@@ -434,13 +437,13 @@ class Handler(SimpleHTTPRequestHandler):
                 sys.executable,
                 "./tools/sample_indexer.py",
                 "--root",
-                "./sample",
+                str(SAMPLE_ROOT),
                 "--json",
                 "./output/sample_index.json",
                 "--html",
                 "./output/sample_scan_report.html",
             ]
-            result = run_command(cmd)
+            result = run_command(cmd, timeout=1800)
             response = {
                 **result,
                 "command": " ".join(cmd),
